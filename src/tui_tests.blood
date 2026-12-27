@@ -1,0 +1,142 @@
+/// Headless UI tests: drive the real `paint` through a `tui.TestApp` runtime and
+/// check the captured screen text.
+namespace macscope
+
+priv fn test_app(cols: u16, rows: u16) -> tui.TestApp<u8> {
+    tui.TestApp.new<u8>(cols, rows)
+}
+
+priv fn draw_app(mut a: tui.TestApp<u8>, app: App) -> u64 needs { std.sys.Clock } {
+    a.rt.render_with_canvas(a.now_ns, |mut v| {
+        v.col(.fill()) { v =>
+            v.canvas("macscope")
+        }
+    }, |_d: tui.engine.Decl, _l: tui.engine.Laid, mut g: terminal.Grid| -> () {
+        paint(mut g, app)
+    })
+}
+
+priv fn fresh_app() -> App needs { MacSys, procs.Procs, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let app: App = App.new(Config {})
+    app.last_refresh_ns = 0u64
+    let _ = app.tick()
+    app
+}
+
+test "dashboard renders its panels" {
+    provide { MacSys, procs.SystemProcs, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio } {
+        let app: App = fresh_app()
+        let a: tui.TestApp<u8> = test_app(140u16, 42u16)
+        let _ = draw_app(mut a, app)
+        let text: str = a.text()
+        assert text.contains("macscope")
+        assert text.contains("CPU")
+        assert text.contains("MEM")
+        assert text.contains("NET")
+        assert text.contains("DISK")
+        assert text.contains("GPU")
+        assert text.contains("Top processes")
+        assert text.contains("1 ◈ Dash")
+    }
+}
+
+test "keys switch tabs and open overlays" {
+    provide { MacSys, procs.SystemProcs, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio } {
+        let app: App = fresh_app()
+        let a: tui.TestApp<u8> = test_app(140u16, 42u16)
+        let _ = draw_app(mut a, app)
+        app.handle_key('2', 0u8)
+        let _ = draw_app(mut a, app)
+        assert a.text().contains("Processes ·")
+        app.handle_key('?', 0u8)
+        let _ = draw_app(mut a, app)
+        assert a.text().contains("GLOBAL")
+        app.handle_key(terminal.KEY_ESCAPE, 0u8)
+        let _ = draw_app(mut a, app)
+        assert !a.text().contains("GLOBAL")
+        app.handle_key('T', 0u8)
+        let _ = draw_app(mut a, app)
+        assert a.text().contains("Themes")
+        let before: u64 = app.theme_idx
+        app.handle_key(terminal.KEY_DOWN, 0u8)
+        assert app.theme_idx == before + 1u64
+        app.handle_key(terminal.KEY_ENTER, 0u8)
+        assert app.modal is .None
+        app.handle_key('8', 0u8)
+        let _ = draw_app(mut a, app)
+        assert a.text().contains("Logs ·")
+        app.handle_key('9', 0u8)
+        let _ = draw_app(mut a, app)
+        assert a.text().contains("Files ·")
+        app.handle_key('q', 0u8)
+        assert !app.running
+    }
+}
+
+test "small terminals show the minimum size notice" {
+    provide { MacSys, procs.SystemProcs, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio } {
+        let app: App = fresh_app()
+        let a: tui.TestApp<u8> = test_app(60u16, 20u16)
+        let _ = draw_app(mut a, app)
+        assert a.text().contains("minimum size")
+    }
+}
+
+test "process filter input and sort keys" {
+    provide { MacSys, procs.SystemProcs, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio } {
+        let app: App = fresh_app()
+        app.set_tab(.Processes)
+        app.handle_key('/', 0u8)
+        assert app.input is .Some(_)
+        app.handle_key('f', 0u8)
+        app.handle_key('i', 0u8)
+        app.handle_key('r', 0u8)
+        app.handle_key('e', 0u8)
+        app.handle_key(terminal.KEY_ENTER, 0u8)
+        assert app.input is .None
+        assert app.procs.filter == "fire"
+        let before: ProcessSort = app.procs.sort
+        app.handle_key('s', 0u8)
+        assert app.procs.sort != before
+        app.handle_key('o', 0u8)
+        assert app.procs.desc == false
+        app.handle_key(terminal.KEY_ESCAPE, 0u8)
+        assert app.procs.filter == ""
+    }
+}
+
+test "confirm modal asks before killing" {
+    provide { MacSys, procs.SystemProcs, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio } {
+        let app: App = fresh_app()
+        app.set_tab(.Processes)
+        app.handle_key('K', 0u8)
+        assert app.modal is .Some(.Confirm { .. })
+        app.handle_key('n', 0u8)
+        assert app.modal is .None
+    }
+}
+
+test "chart background cycles and pause toggles" {
+    provide { MacSys, procs.SystemProcs, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio } {
+        let app: App = fresh_app()
+        let before: ChartBackground = app.chart_bg
+        app.handle_key('B', 0u8)
+        assert app.chart_bg != before
+        app.handle_key('p', 0u8)
+        assert app.paused
+        app.handle_key('p', 0u8)
+        assert !app.paused
+    }
+}
+
+test "every theme paints the dashboard" {
+    provide { MacSys, procs.SystemProcs, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio } {
+        let app: App = fresh_app()
+        let a: tui.TestApp<u8> = test_app(120u16, 36u16)
+        for i in 0..THEME_NAMES.len() {
+            app.theme_idx = i
+            let _ = draw_app(mut a, app)
+            assert a.text().contains("macscope")
+        }
+    }
+}

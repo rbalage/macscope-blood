@@ -1,0 +1,84 @@
+/// GPU utilization from `ioreg -r -d 1 -c IOAccelerator`. Works without root
+/// on both Apple Silicon and Intel Macs.
+namespace macscope
+
+@derive(std.Json)
+pub struct GpuData {
+    pub available: bool = false,
+    pub error: Option<str> = .None,
+    pub name: str = "",
+    pub cores: u32 = 0u32,
+    pub metal: str = "",
+    pub device_util: f32 = 0.0,
+    pub renderer_util: f32 = 0.0,
+    pub tiler_util: f32 = 0.0,
+    pub mem_in_use: u64 = 0u64,
+    pub mem_allocated: u64 = 0u64,
+}
+
+pub fn gpu_sample() -> GpuData needs { std.sys.Process } {
+    let cmd: std.sys.Command = std.sys.Command {
+        program: "/usr/sbin/ioreg", args: ["-r", "-d", "1", "-c", "IOAccelerator"],
+        cwd: "/", stdout: .Capture, stderr: .Null, timeout_ns: 5_000_000_000,
+    }
+    let text: str = try { std.sys.Process.run(cmd)?.stdout } catch {
+        std.sys.IoError { .. } => return GpuData { error: .Some("ioreg unavailable") },
+        std.sys.Nonzero { .. } => return GpuData { error: .Some("ioreg failed") },
+    }
+    match gpu_parse(text) {
+        .Some(g) => g,
+        .None => GpuData { error: .Some("no IOAccelerator device found") },
+    }
+}
+
+/// Parses the IOAccelerator registry text.
+pub fn gpu_parse(text: str) -> Option<GpuData> {
+    if !text.contains("PerformanceStatistics") { return .None }
+    let device: u64 = number_after(text, "\"Device Utilization %\"=") ?? return .None
+    let renderer: u64 = number_after(text, "\"Renderer Utilization %\"=") ?? 0u64
+    let tiler: u64 = number_after(text, "\"Tiler Utilization %\"=") ?? 0u64
+    let mem_in_use: u64 = number_after(text, "\"In use system memory\"=") ?? 0u64
+    let mem_allocated: u64 = number_after(text, "\"Alloc system memory\"=") ?? 0u64
+    let cores: u64 = number_after(text, "\"gpu-core-count\" = ") ?? 0u64
+    let name: str = string_after(text, "\"model\" = \"") ?? "GPU".clone()
+    let metal: str = string_after(text, "\"MetalPluginName\" = \"") ?? "".clone()
+    .Some(GpuData {
+        available: true, error: .None, name, cores: cores.to_u32(), metal,
+        device_util: device.to_f32(), renderer_util: renderer.to_f32(), tiler_util: tiler.to_f32(),
+        mem_in_use, mem_allocated,
+    })
+}
+
+/// The first unsigned integer right after `key` (skipping spaces).
+pub fn number_after(text: str, key: str) -> Option<u64> {
+    let at: u64 = find_opt(text.clone(), key) ?? return .None
+    let start: u64 = at + key.len()
+    let end: u64 = start
+    while end < text.len() && text.byte(end) >= '0' && text.byte(end) <= '9' { end += 1u64 }
+    if end == start { return .None }
+    parse_u64_opt(text[start..end].clone())
+}
+
+/// The text between `key` and the next double quote.
+pub fn string_after(text: str, key: str) -> Option<str> {
+    let at: u64 = find_opt(text.clone(), key) ?? return .None
+    let start: u64 = at + key.len()
+    let end: u64 = start
+    while end < text.len() && text.byte(end) != '"' { end += 1u64 }
+    if end == start { return .None }
+    .Some(text[start..end].clone())
+}
+
+test "parses ioreg" {
+    let text: str = "\n+-o AGXAcceleratorG13X  <class AGXAcceleratorG13X>\n  \"gpu-core-count\" = 16\n  \"model\" = \"Apple M1 Pro\"\n  \"PerformanceStatistics\" = {\"Device Utilization %\"=19,\"Renderer Utilization %\"=17,\"Tiler Utilization %\"=18,\"Alloc system memory\"=1972944896,\"In use system memory\"=643907584}\n"
+    let gpu: GpuData = gpu_parse(text) ?? GpuData {}
+    assert gpu.device_util == 19.0
+    assert gpu.renderer_util == 17.0
+    assert gpu.cores == 16u32
+    assert gpu.name == "Apple M1 Pro"
+    assert gpu.mem_in_use == 643_907_584u64
+}
+
+test "rejects text without performance statistics" {
+    assert gpu_parse("nothing here") is .None
+}

@@ -1,0 +1,285 @@
+/// Rootless power, frequency, fan and temperature sampling through the `macmon`
+/// CLI (`brew install macmon`). One `macmon pipe -s 1 -i 100` call yields a JSON
+/// sample with CPU/GPU/ANE watts, P/E and GPU frequencies, fans and die temps.
+namespace macscope
+
+@derive(std.Json)
+pub struct TempReading {
+    pub label: str = "",
+    pub value: f64 = 0.0,
+}
+
+@derive(std.Json)
+pub struct PowerSample {
+    pub cpu_power_mw: Option<f64> = .None,
+    pub gpu_power_mw: Option<f64> = .None,
+    pub ane_power_mw: Option<f64> = .None,
+    pub combined_power_mw: Option<f64> = .None,
+    pub package_power_mw: Option<f64> = .None,
+    pub e_freq_mhz: Option<f64> = .None,
+    pub p_freq_mhz: Option<f64> = .None,
+    pub gpu_freq_mhz: Option<f64> = .None,
+    pub ane_freq_mhz: Option<f64> = .None,
+    pub gpu_active_pct: Option<f64> = .None,
+    pub ane_active_pct: Option<f64> = .None,
+    pub cpu_active_pct: Option<f64> = .None,
+    pub thermal_pressure: Option<str> = .None,
+    pub temperatures: Vec<TempReading> = [],
+    pub fans_rpm: Vec<u32> = [],
+    /// Extra macmon fields the monitor shows: memory pressure and swap.
+    pub pressure_percent: Option<u64> = .None,
+    pub ram_usage: Option<u64> = .None,
+    pub ram_wired: Option<u64> = .None,
+    pub ram_compressed: Option<u64> = .None,
+    pub swap_total: Option<u64> = .None,
+    pub swap_used: Option<u64> = .None,
+    pub disk_read: Option<f64> = .None,
+    pub disk_write: Option<f64> = .None,
+    pub net_in: Option<f64> = .None,
+    pub net_out: Option<f64> = .None,
+}
+
+/// One sampling attempt: the sample (when macmon answered) and the status line.
+pub struct PowerResult {
+    pub sample: Option<PowerSample> = .None,
+    pub status: str = "",
+    pub ok: bool = false,
+}
+
+@derive(std.Default, std.Json)
+priv struct MacmonTemp {
+    @std.Json(default: true) cpu_temp_avg: Option<f64>,
+    @std.Json(default: true) gpu_temp_avg: Option<f64>,
+}
+
+@derive(std.Default, std.Json)
+priv struct MacmonFan {
+    @std.Json(default: true) rpm: u64,
+}
+
+@derive(std.Default, std.Json)
+priv struct MacmonTier {
+    @std.Json(default: true) label: str,
+    @std.Json(default: true) freq_mhz: f64,
+    @std.Json(default: true) active_ratio: f64,
+}
+
+@derive(std.Default, std.Json)
+priv struct MacmonMem {
+    @std.Json(default: true) pressure_level: u64,
+    @std.Json(default: true) pressure_percent: u64,
+    @std.Json(default: true) ram_compressed: u64,
+    @std.Json(default: true) ram_total: u64,
+    @std.Json(default: true) ram_usage: u64,
+    @std.Json(default: true) ram_wired: u64,
+    @std.Json(default: true) swap_total: u64,
+    @std.Json(default: true) swap_usage: u64,
+}
+
+@derive(std.Default, std.Json)
+priv struct MacmonSample {
+    @std.Json(default: true) cpu_power: f64,
+    @std.Json(default: true) gpu_power: f64,
+    @std.Json(default: true) ane_power: f64,
+    @std.Json(default: true) chip_power: f64,
+    @std.Json(default: true) sys_power: f64,
+    @std.Json(default: true) gpu_freq_mhz: f64,
+    @std.Json(default: true) gpu_active_ratio: f64,
+    @std.Json(default: true) cpu_active_ratio: f64,
+    @std.Json(default: true) ecpu_freq_mhz: f64,
+    @std.Json(default: true) pcpu_freq_mhz: f64,
+    @std.Json(default: true) disk_read: f64,
+    @std.Json(default: true) disk_write: f64,
+    @std.Json(default: true) net_in: f64,
+    @std.Json(default: true) net_out: f64,
+    @std.Json(default: true) temp: MacmonTemp,
+    @std.Json(default: true) fans: Vec<MacmonFan>,
+    @std.Json(default: true) cpu_tiers: Vec<MacmonTier>,
+    @std.Json(default: true) memory: MacmonMem,
+}
+
+/// Runs one `macmon pipe` sample. `interval_ms` is how long macmon averages for.
+pub fn power_sample(interval_ms: u64) -> PowerResult needs { std.sys.Process } {
+    let cmd: std.sys.Command = std.sys.Command {
+        program: "/opt/homebrew/bin/macmon", args: ["pipe", "-s", "1", "-i", "${interval_ms}"],
+        cwd: "/", stdout: .Capture, stderr: .Null, timeout_ns: 5_000_000_000,
+    }
+    let text: str = try { std.sys.Process.run(cmd)?.stdout } catch {
+        std.sys.IoError { .. } => return PowerResult { status: "macmon not found (brew install macmon)", ok: false },
+        std.sys.Nonzero { .. } => return PowerResult { status: "macmon failed", ok: false },
+    }
+    match power_parse(text) {
+        .Some(sample) => PowerResult { sample: .Some(sample), status: "rootless power active (macmon)".clone(), ok: true },
+        .None => PowerResult { status: "macmon returned no sample", ok: false },
+    }
+}
+
+/// Parses one macmon JSON line (or the whole output, taking the last line).
+pub fn power_parse(text: str) -> Option<PowerSample> {
+    let lines: Vec<str> = text.lines()
+    let last: str = ""
+    for l in lines {
+        let t: str = l.trim()
+        if t.starts_with("{") { last = t.clone() }
+    }
+    if last.is_empty() { return .None }
+    let m: MacmonSample = try { std.json.decode<MacmonSample>(last)? } catch { std.json.Bad { .. } => return .None }
+    let temperatures: Vec<TempReading> = []
+    if m.temp.cpu_temp_avg is .Some(t) { temperatures.push(TempReading { label: "CPU avg".clone(), value: t }) }
+    if m.temp.gpu_temp_avg is .Some(t) { temperatures.push(TempReading { label: "GPU avg".clone(), value: t }) }
+    let fans_rpm: Vec<u32> = []
+    for f in m.fans { fans_rpm.push(f.rpm.to_u32()) }
+    let e_freq: Option<f64> = .None
+    let p_freq: Option<f64> = .None
+    for tier in m.cpu_tiers {
+        if tier.label == "E" { e_freq = .Some(tier.freq_mhz) }
+        if tier.label == "P" { p_freq = .Some(tier.freq_mhz) }
+    }
+    .Some(PowerSample {
+        cpu_power_mw: .Some(m.cpu_power * 1000.0),
+        gpu_power_mw: .Some(m.gpu_power * 1000.0),
+        ane_power_mw: .Some(m.ane_power * 1000.0),
+        combined_power_mw: .Some(m.chip_power * 1000.0),
+        package_power_mw: if m.sys_power > 0.0 { .Some(m.sys_power * 1000.0) } else { .None },
+        e_freq_mhz: e_freq,
+        p_freq_mhz: p_freq,
+        gpu_freq_mhz: if m.gpu_freq_mhz > 0.0 { .Some(m.gpu_freq_mhz) } else { .None },
+        ane_freq_mhz: .None,
+        gpu_active_pct: .Some(m.gpu_active_ratio * 100.0),
+        ane_active_pct: .None,
+        cpu_active_pct: .Some(m.cpu_active_ratio * 100.0),
+        thermal_pressure: .None,
+        temperatures, fans_rpm,
+        pressure_percent: .Some(m.memory.pressure_percent),
+        ram_usage: .Some(m.memory.ram_usage),
+        ram_wired: .Some(m.memory.ram_wired),
+        ram_compressed: .Some(m.memory.ram_compressed),
+        swap_total: .Some(m.memory.swap_total),
+        swap_used: .Some(m.memory.swap_usage),
+        disk_read: .Some(m.disk_read),
+        disk_write: .Some(m.disk_write),
+        net_in: .Some(m.net_in),
+        net_out: .Some(m.net_out),
+    })
+}
+
+test "parses a macmon sample" {
+    let text: str = "{\"cpu_power\":6.08,\"gpu_power\":35.05,\"ane_power\":0.0,\"chip_power\":61.11,\"sys_power\":99.88,\"gpu_freq_mhz\":1577,\"gpu_active_ratio\":1.0,\"cpu_active_ratio\":0.22,\"ecpu_freq_mhz\":2253,\"pcpu_freq_mhz\":1950,\"disk_read\":19438364,\"disk_write\":65278,\"net_in\":0,\"net_out\":0,\"temp\":{\"cpu_temp_avg\":58.49,\"gpu_temp_avg\":71.36},\"fans\":[{\"rpm\":1317,\"max_rpm\":3625,\"name\":\"fan0\"},{\"rpm\":1320,\"max_rpm\":3625,\"name\":\"fan1\"}],\"cpu_tiers\":[{\"label\":\"E\",\"freq_mhz\":2253,\"active_ratio\":0.49},{\"label\":\"P\",\"freq_mhz\":1950,\"active_ratio\":0.13}],\"memory\":{\"pressure_level\":0,\"pressure_percent\":80,\"ram_compressed\":7948320768,\"ram_total\":68719476736,\"ram_usage\":60103786496,\"ram_wired\":46305001472,\"swap_total\":5368709120,\"swap_usage\":4544724992}}"
+    let s: PowerSample = power_parse(text) ?? PowerSample {}
+    assert (s.cpu_power_mw ?? 0.0) == 6080.0
+    assert (s.gpu_power_mw ?? 0.0) == 35050.0
+    assert (s.combined_power_mw ?? 0.0) == 61110.0
+    assert (s.p_freq_mhz ?? 0.0) == 1950.0
+    assert (s.e_freq_mhz ?? 0.0) == 2253.0
+    assert s.fans_rpm.len() == 2u64
+    assert s.temperatures.len() == 2u64
+    assert (s.pressure_percent ?? 0u64) == 80u64
+}
+
+test "rejects garbage" {
+    assert power_parse("not json") is .None
+}
+
+// ── persistent rootless sampler ─────────────────────────────────────────────────────────────
+
+/// A long-lived `macmon pipe -i 100` child: one JSON line per 100 ms, read
+/// non-blockingly from the UI loop so no sample ever waits on a spawn.
+pub struct PowerStream {
+    pub child: Option<std.sys.IoChild> = .None,
+    pub buf: std.bytes.Bytes = std.bytes.Bytes.new(),
+    pub latest: Option<PowerSample> = .None,
+    pub status: str = "",
+    pub running: bool = false,
+}
+
+pub fn PowerStream.start() -> PowerStream needs { std.sys.Process } {
+    let cmd: std.sys.Command = std.sys.Command {
+        program: "/opt/homebrew/bin/macmon", args: ["pipe", "-i", "100"],
+        cwd: "/", stdout: .Capture, stderr: .Null, timeout_ns: 0u64,
+    }
+    let child: std.sys.IoChild = try { std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())? } catch {
+        std.sys.IoError { .. } => return PowerStream { status: "macmon not found (brew install macmon)".clone(), running: false },
+    }
+    PowerStream { child: .Some(child), buf: std.bytes.Bytes.new(), status: "rootless power active (macmon)".clone(), running: true }
+}
+
+pub fn PowerStream.poll(mut s: PowerStream) needs { std.sys.Process } {
+    if !s.running { return }
+    let child: Option<std.sys.IoChild> = std.mem.take(mut s.child)
+    let .Some(c) = child else { s.running = false; return }
+    let chunk: std.bytes.Bytes = std.bytes.Bytes.with_capacity(65536)
+    let n: u64 = try { c.read_stdout_within(mut chunk, 0u64)? } catch { std.sys.IoError { .. } => 0u64 }
+    if n > 0u64 { s.buf.push_bytes(chunk.view_of()) }
+    let old: Option<std.sys.IoChild> = std.mem.replace(mut s.child, .Some(c))
+    match move old {
+        .Some(o) => o.abort(),
+        .None => (),
+    }
+    let data: [u8] = s.buf.view_of()
+    let start: u64 = 0u64
+    let i: u64 = 0u64
+    let last_line: str = ""
+    while i < data.len() {
+        if data[i] == '\n' {
+            if i > start {
+                let raw: str = std.text.from_utf8_lossy(data[start..i])
+                let line: str = raw.trim().clone()
+                if !line.is_empty() { last_line = line }
+            }
+            start = i + 1u64
+        }
+        i += 1u64
+    }
+    if start > 0u64 {
+        let rest: std.bytes.Bytes = std.bytes.Bytes.with_capacity(data.len() - start)
+        rest.push_bytes(data[start..])
+        s.buf = rest
+    }
+    if !last_line.is_empty() {
+        match power_parse(last_line) {
+            .Some(sample) => s.latest = .Some(sample),
+            .None => (),
+        }
+    }
+}
+
+pub fn PowerStream.stop(move s: PowerStream) needs { std.sys.Process } {
+    match move s.child {
+        .Some(c) => c.abort(),
+        .None => (),
+    }
+}
+
+pub fn power_stream_start(move stream: Option<PowerStream>) -> Option<PowerStream> needs { std.sys.Process } {
+    match move stream {
+        .Some(o) => o.stop(),
+        .None => (),
+    }
+    .Some(PowerStream.start())
+}
+
+pub fn power_stream_poll(mut stream: Option<PowerStream>) needs { std.sys.Process } {
+    let cur: Option<PowerStream> = std.mem.replace(mut stream, .None)
+    let .Some(s) = cur else { return }
+    s.poll()
+    let old: Option<PowerStream> = std.mem.replace(mut stream, .Some(s))
+    match move old {
+        .Some(o) => o.stop(),
+        .None => (),
+    }
+}
+
+pub fn power_stream_close(move stream: Option<PowerStream>) needs { std.sys.Process } {
+    match move stream {
+        .Some(s) => s.stop(),
+        .None => (),
+    }
+}
+
+pub fn power_stream_latest(stream: Option<PowerStream>) -> Option<PowerSample> {
+    match stream { .Some(s) => s.latest.clone(), .None => .None }
+}
+
+pub fn power_stream_status(stream: Option<PowerStream>) -> str {
+    match stream { .Some(s) => s.status.clone(), .None => "".clone() }
+}

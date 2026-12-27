@@ -1,0 +1,94 @@
+/// Battery state from `pmset -g batt`.
+namespace macscope
+
+@derive(std.Json)
+pub struct BatteryData {
+    pub present: bool = false,
+    pub percent: u8 = 0u8,
+    pub source: str = "",
+    pub state: str = "",
+    pub charging: bool = false,
+    pub time_remaining: Option<str> = .None,
+    pub error: Option<str> = .None,
+}
+
+pub fn battery_sample() -> BatteryData needs { std.sys.Process } {
+    let cmd: std.sys.Command = std.sys.Command {
+        program: "/usr/bin/pmset", args: ["-g", "batt"], cwd: "/",
+        stdout: .Capture, stderr: .Null, timeout_ns: 5_000_000_000,
+    }
+    let text: str = try { std.sys.Process.run(cmd)?.stdout } catch {
+        std.sys.IoError { .. } => return BatteryData { error: .Some("pmset unavailable") },
+        std.sys.Nonzero { .. } => return BatteryData { error: .Some("pmset failed") },
+    }
+    battery_parse(text)
+}
+
+/// Parses `pmset -g batt` output.
+pub fn battery_parse(text: str) -> BatteryData {
+    let data: BatteryData = BatteryData {}
+    for raw in text.lines() {
+        let line: str = raw.trim()
+        if line.starts_with("Now drawing from '") {
+            let rest: str = line[18..].clone()
+            let end: u64 = rest.find("'") ?? rest.len()
+            data.source = rest[0..end].clone()
+        }
+        if line.starts_with("-") && line.contains("%") {
+            data.present = true
+            let pct_pos: u64 = find_opt(line.clone(), "%") ?? 0u64
+            // Digits immediately before the % sign.
+            let start: u64 = pct_pos
+            while start > 0u64 && line.byte(start - 1u64) >= '0' && line.byte(start - 1u64) <= '9' { start -= 1u64 }
+            if pct_pos > start {
+                data.percent = (parse_u64_opt(line[start..pct_pos].clone()) ?? 0u64).to_u8()
+            }
+            let parts: Vec<str> = line.split(";")
+            let state_part: str = if parts.len() > 1u64 { parts[1].trim().clone() } else { "".clone() }
+            let extra_raw: str = if parts.len() > 2u64 { parts[2].trim().clone() } else { "".clone() }
+            let extra: str = match find_opt(extra_raw.clone(), " present:") {
+                .Some(p) => extra_raw[0..p].trim().clone(),
+                .None => extra_raw.trim().clone(),
+            }
+            data.state = if extra.is_empty() { state_part.clone() } else { "${state_part}, ${extra}" }
+            data.charging = std.text.ascii_lower_str(state_part) == "charging"
+            if find_opt(line.clone(), " remaining") is .Some(pos) {
+                // Walk back to the start of the "3:21" token.
+                let s: u64 = pos
+                while s > 0u64 {
+                    let b: u8 = line.byte(s - 1u64)
+                    if (b >= '0' && b <= '9') || b == ':' { s -= 1u64 } else { break }
+                }
+                let candidate: str = line[s..pos].trim().clone()
+                if candidate.contains(":") { data.time_remaining = .Some(candidate) }
+            }
+        }
+    }
+    if data.source.is_empty() {
+        data.source = if data.charging { "AC Power".clone() } else { "Unknown".clone() }
+    }
+    data
+}
+
+test "parses ac" {
+    let text: str = "Now drawing from 'AC Power'\n -InternalBattery-0 (id=42467427)\t80%; AC attached; not charging present: true\n"
+    let b: BatteryData = battery_parse(text)
+    assert b.present
+    assert b.percent == 80u8
+    assert b.source == "AC Power"
+    assert !b.charging
+}
+
+test "parses discharge" {
+    let text: str = "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t66%; discharging; 3:21 remaining present: true\n"
+    let b: BatteryData = battery_parse(text)
+    assert b.percent == 66u8
+    assert b.time_remaining is .Some("3:21")
+    assert b.source == "Battery Power"
+}
+
+test "desktop mac has no battery" {
+    let b: BatteryData = battery_parse("Now drawing from 'AC Power'\n")
+    assert !b.present
+    assert b.source == "AC Power"
+}

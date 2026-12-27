@@ -1,0 +1,117 @@
+/// Services: `launchctl list` and `brew services list --json`.
+namespace macscope
+
+@derive(std.Json)
+pub struct LaunchdService {
+    pub pid: Option<u32> = .None,
+    pub status: i32 = 0i32,
+    pub label: str = "",
+}
+
+@derive(std.Json)
+pub struct BrewService {
+    pub name: str = "",
+    pub status: str = "",
+    pub user: str = "",
+    pub file: str = "",
+}
+
+@derive(std.Json)
+pub struct ServicesData {
+    pub launchd: Vec<LaunchdService> = [],
+    pub brew: Vec<BrewService> = [],
+    pub launchd_error: Option<str> = .None,
+    pub brew_error: Option<str> = .None,
+}
+
+pub fn services_sample() -> ServicesData needs { std.sys.Process } {
+    let data: ServicesData = ServicesData {}
+    let lc_cmd: std.sys.Command = std.sys.Command {
+        program: "/bin/launchctl", args: ["list"], cwd: "/",
+        stdout: .Capture, stderr: .Capture, timeout_ns: 8_000_000_000,
+    }
+    let (lc_out, lc_err, lc_ok): (str, str, bool) = run_capture(lc_cmd)
+    if lc_ok { data.launchd = parse_launchctl(lc_out) } else { data.launchd_error = .Some(if lc_err.is_empty() { "launchctl unavailable".clone() } else { lc_err.trim().clone() }) }
+    let brew_cmd: std.sys.Command = std.sys.Command {
+        program: "brew", args: ["services", "list", "--json"], cwd: "/",
+        stdout: .Capture, stderr: .Capture, timeout_ns: 10_000_000_000,
+    }
+    let (brew_out, brew_err, brew_ok): (str, str, bool) = run_capture(brew_cmd)
+    if brew_ok { data.brew = parse_brew(brew_out) } else {
+        let err: str = brew_err.trim().clone()
+        data.brew_error = .Some(if err.is_empty() { "brew services failed".clone() } else { err })
+    }
+    data.launchd.sort_by(|a: LaunchdService, b: LaunchdService| -> std.Ordering { std.text.cmp(std.text.ascii_lower_str(a.label.clone()), std.text.ascii_lower_str(b.label.clone())) })
+    data.brew.sort_by(|a: BrewService, b: BrewService| -> std.Ordering { std.text.cmp(std.text.ascii_lower_str(a.name.clone()), std.text.ascii_lower_str(b.name.clone())) })
+    data
+}
+
+/// Parses `launchctl list`: PID, Status, Label (tab- or space-separated).
+pub fn parse_launchctl(text: str) -> Vec<LaunchdService> {
+    let out: Vec<LaunchdService> = []
+    let started: bool = false
+    for raw in text.lines() {
+        let line: str = raw.trim_end().clone()
+        if !started {
+            if line.starts_with("PID") { started = true }
+            continue
+        }
+        if line.trim().is_empty() { continue }
+        let parts: Vec<str> = split_ws(line.clone())
+        if parts.len() < 3u64 { continue }
+        let pid: Option<u32> = match parse_u64_opt(parts[0].clone()) {
+            .Some(v) => .Some(v.to_u32()),
+            .None => .None,
+        }
+        let status64: i64 = parse_i64_opt(parts[1].clone()) ?? 0i64
+        let status: i32 = status64.to_i32()
+        let label: str = join_from(parts, 2u64, " ")
+        out.push(LaunchdService { pid, status, label: label.trim().clone() })
+    }
+    out
+}
+
+@derive(std.Default, std.Json)
+priv struct BrewLine {
+    @std.Json(default: true) name: str,
+    @std.Json(default: true) status: str,
+    @std.Json(default: true) user: str,
+    @std.Json(default: true) file: str,
+}
+
+/// Parses `brew services list --json`.
+pub fn parse_brew(text: str) -> Vec<BrewService> {
+    let out: Vec<BrewService> = []
+    let items: Vec<BrewLine> = try { std.json.decode<Vec<BrewLine>>(text)? } catch { std.json.Bad { .. } => return out }
+    for it in items {
+        if it.name.is_empty() { continue }
+        out.push(BrewService {
+            name: it.name.clone(),
+            status: if it.status.is_empty() { "-".clone() } else { it.status.clone() },
+            user: it.user.clone(), file: it.file.clone(),
+        })
+    }
+    out
+}
+
+test "parses launchctl output" {
+    let text: str = "PID\tStatus\tLabel\n-\t0\tcom.apple.SafariHistoryServiceAgent\n7550\t-9\tcom.apple.cloudphotod\n"
+    let rows: Vec<LaunchdService> = parse_launchctl(text)
+    assert rows.len() == 2u64
+    assert rows[0].pid is .None
+    assert rows[1].pid is .Some(7550u32)
+    assert rows[1].status == -9i32
+    assert rows[1].label == "com.apple.cloudphotod"
+}
+
+test "parses brew json" {
+    let text: str = "[{\"name\":\"colima\",\"status\":\"started\",\"user\":\"rbalage\",\"file\":\"~/Library/LaunchAgents/x.plist\"}]"
+    let rows: Vec<BrewService> = parse_brew(text)
+    assert rows.len() == 1u64
+    assert rows[0].name == "colima"
+    assert rows[0].status == "started"
+}
+
+test "empty brew list" {
+    assert parse_brew("[]").len() == 0u64
+}

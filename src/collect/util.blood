@@ -1,0 +1,57 @@
+/// Small shared helpers for the collectors: optional parsing, `find` as an
+/// Option, and a command runner that reports (stdout, stderr, ok) instead of
+/// failing.
+namespace macscope
+
+pub fn find_opt(s: str, needle: str) -> Option<u64> {
+    try { .Some(s.find(needle)?) } catch { _ => .None }
+}
+
+pub fn parse_u64_opt(s: str) -> Option<u64> {
+    try { .Some(std.num.parse_u64(s)?) } catch { _ => .None }
+}
+
+pub fn parse_i64_opt(s: str) -> Option<i64> {
+    try { .Some(std.num.parse_i64(s)?) } catch { _ => .None }
+}
+
+pub fn parse_f64_opt(s: str) -> Option<f64> {
+    try { .Some(std.num.parse_f64(s)?) } catch { _ => .None }
+}
+
+/// Runs `cmd` and returns (stdout, stderr, ok); a non-zero exit is not a failure.
+pub fn run_capture(cmd: std.sys.Command) -> (str, str, bool) needs { std.sys.Process } {
+    try {
+        let out: std.sys.Output = std.sys.Process.run(cmd)?
+        (out.stdout, out.stderr, true)
+    } catch {
+        std.sys.IoError { .. } => ("".clone(), "command unavailable".clone(), false),
+        std.sys.Nonzero { output } => (output.stdout, output.stderr, false),
+    }
+}
+
+test "optional parsers" {
+    assert parse_u64_opt("42") is .Some(42u64)
+    assert parse_u64_opt("nope") is .None
+    assert (parse_f64_opt("1.5") ?? 0.0) == 1.5
+    assert parse_i64_opt("-9") is .Some(-9i64)
+    assert find_opt("hello world", "world") is .Some(6u64)
+    assert find_opt("hello", "zzz") is .None
+}
+
+/// The last occurrence of `needle` in `s`.
+pub fn rfind_opt(s: str, needle: str) -> Option<u64> {
+    let at: u64 = 0u64
+    let found: Option<u64> = .None
+    while at < s.len() {
+        let hit: u64 = find_opt(s.clone(), needle) ?? break
+        // find_opt always searches from 0; walk forward manually instead.
+        break
+    }
+    let i: u64 = s.len()
+    while i >= needle.len() {
+        if s[i - needle.len()..i] == needle { return .Some(i - needle.len()) }
+        i -= 1u64
+    }
+    found
+}

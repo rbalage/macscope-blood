@@ -1,0 +1,150 @@
+/// The TOML configuration: defaults, a small line parser, the default path and
+/// the example file written by `--init-config`.
+namespace macscope
+
+pub struct Config {
+    /// UI refresh interval in milliseconds.
+    pub refresh_ms: u64 = 1000u64,
+    /// Theme name: sonoma, sequoia, graphite, midnight, tokyo-night, catppuccin, gruvbox, nord, mono, ...
+    pub theme: str = "sonoma",
+    /// Chart background: panel (default), terminal, subtle, dark.
+    pub chart_bg: str = "panel",
+    /// Hide processes owned by root.
+    pub hide_root_processes: bool = false,
+    /// Initial log level: error, default, info, debug.
+    pub log_level: str = "error",
+    /// Initial `log stream` predicate (empty = all).
+    pub log_predicate: str = "",
+    /// Root directory for the Files tab (empty = $HOME).
+    pub files_root: str = "",
+}
+
+/// The config directory: $HOME/Library/Application Support/macscope on macOS.
+pub fn config_dir() -> str needs { std.sys.Env } {
+    let home: str = std.sys.Env.var("HOME") ?? ""
+    if home.is_empty() { return "." }
+    "${home}/Library/Application Support/macscope"
+}
+
+/// The cache directory: $HOME/Library/Caches/macscope.
+pub fn cache_dir() -> str needs { std.sys.Env } {
+    let home: str = std.sys.Env.var("HOME") ?? ""
+    if home.is_empty() { return "." }
+    "${home}/Library/Caches/macscope"
+}
+
+pub fn default_path() -> str needs { std.sys.Env } {
+    "${config_dir()}/config.toml"
+}
+
+/// Loads the config at `path` (or the default path when empty). A missing or
+/// unreadable file yields the defaults; a parse error is reported on stderr.
+pub fn load(path: str) -> Config needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let p: str = if path.is_empty() { default_path() } else { path.clone() }
+    let text: str = try { std.sys.Fs.read_text(p.clone())? } catch {
+        std.sys.IoError { .. } => return Config {},
+        std.Malformed { .. } => return Config {},
+    }
+    parse(text)
+}
+
+/// Parses the flat `key = value` TOML subset the config uses.
+pub fn parse(text: str) -> Config {
+    let cfg: Config = Config {}
+    for raw in text.lines() {
+        let line: str = strip_comment(raw).trim()
+        if line.is_empty() { continue }
+        let eq: u64 = line.find("=") ?? continue
+        let key: str = line[0..eq].trim()
+        let value: str = line[eq + 1u64..].trim()
+        if key == "refresh_ms" {
+            let n: u64 = std.num.parse_u64(value) ?? 1000u64
+            cfg.refresh_ms = if n < 250u64 { 250u64 } else { n }
+        } else if key == "theme" {
+            cfg.theme = unquote(value)
+        } else if key == "chart_bg" {
+            cfg.chart_bg = unquote(value)
+        } else if key == "hide_root_processes" {
+            cfg.hide_root_processes = value == "true"
+        } else if key == "log_level" {
+            cfg.log_level = unquote(value)
+        } else if key == "log_predicate" {
+            cfg.log_predicate = unquote(value)
+        } else if key == "files_root" {
+            cfg.files_root = unquote(value)
+        }
+    }
+    cfg
+}
+
+/// Drops a `#` comment that is not inside a quoted string.
+priv fn strip_comment(line: str) -> str {
+    let in_quote: bool = false
+    let i: u64 = 0u64
+    while i < line.len() {
+        let b: u8 = line.byte(i)
+        if b == '"' { in_quote = !in_quote }
+        if b == '#' && !in_quote { return line[0..i].clone() }
+        i += 1u64
+    }
+    line.clone()
+}
+
+/// Removes surrounding double quotes and unescapes `\"` and `\\`.
+priv fn unquote(value: str) -> str {
+    if value.len() < 2u64 || value.byte(0u64) != '"' || value.byte(value.len() - 1u64) != '"' {
+        return value.clone()
+    }
+    let inner: str = value[1u64..value.len() - 1u64].clone()
+    let out: str = ""
+    let i: u64 = 0u64
+    while i < inner.len() {
+        let b: u8 = inner.byte(i)
+        if b == '\\' && i + 1u64 < inner.len() {
+            let n: u8 = inner.byte(i + 1u64)
+            if n == '"' { out.push("\"") } else if n == '\\' { out.push("\\") } else if n == 'n' { out.push("\n") } else if n == 't' { out.push("\t") } else { out.push_char(std.text.Char(n.to_u32())) }
+            i += 2u64
+            continue
+        }
+        out.push_char(std.text.Char(b.to_u32()))
+        i += 1u64
+    }
+    out
+}
+
+/// Writes an example config if none exists. Returns the path.
+pub fn ensure_example() -> str needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    let path: str = default_path()
+    let exists: bool = try { std.sys.Fs.exists(path.clone())? } catch { std.sys.IoError { .. } => false }
+    if !exists {
+        std.sys.Fs.make_dir_all(config_dir())?
+        std.sys.write_text(path.clone(), EXAMPLE)?
+    }
+    path
+}
+
+pub const EXAMPLE: str = "# macscope configuration\nrefresh_ms = 1000\ntheme = \"sonoma\"            # sonoma | sequoia | graphite | midnight | tokyo-night | catppuccin | gruvbox | nord | dracula | rose-pine | kanagawa | everforest | one-dark | solarized-dark | amoled | amoled-violet | amoled-ember | mono\nchart_bg = \"panel\"           # panel | terminal | subtle | dark (B cycles)\nhide_root_processes = false\nlog_level = \"error\"          # error | default | info | debug\nlog_predicate = \"\"           # e.g. 'process == \"WindowServer\"'\nfiles_root = \"\"              # empty = $$HOME\n"
+
+test "parses the example config" {
+    let cfg: Config = parse(EXAMPLE)
+    assert cfg.refresh_ms == 1000u64
+    assert cfg.theme == "sonoma"
+    assert cfg.chart_bg == "panel"
+    assert cfg.hide_root_processes == false
+    assert cfg.log_level == "error"
+    assert cfg.log_predicate == ""
+    assert cfg.files_root == ""
+}
+
+test "parses overrides and comments" {
+    let cfg: Config = parse("refresh_ms = 500 # fast\ntheme = \"tokyo-night\"\nhide_root_processes = true\nlog_predicate = \"process == \\\"WindowServer\\\"\"\n")
+    assert cfg.refresh_ms == 500u64
+    assert cfg.theme == "tokyo-night"
+    assert cfg.hide_root_processes == true
+    assert cfg.log_predicate == "process == \"WindowServer\""
+}
+
+test "clamps tiny refresh intervals" {
+    let cfg: Config = parse("refresh_ms = 10\n")
+    assert cfg.refresh_ms == 250u64
+}

@@ -1,0 +1,149 @@
+/// The Files tab: `du -x -d 1 -k <root>` for the largest entries under a root,
+/// with a directory-listing fallback and a small on-disk cache.
+namespace macscope
+
+@derive(std.Json)
+pub struct FileEntry {
+    pub name: str = "",
+    pub path: str = "",
+    pub bytes: u64 = 0u64,
+    pub is_dir: bool = false,
+}
+
+@derive(std.Json)
+pub struct FilesData {
+    pub root: str = "",
+    pub entries: Vec<FileEntry> = [],
+    pub total_bytes: u64 = 0u64,
+    pub error: Option<str> = .None,
+    pub generation: u64 = 0u64,
+}
+
+@derive(std.Json)
+pub struct CachedScan {
+    pub data: FilesData,
+    pub scanned_at: u64,
+}
+
+/// Scans `root` with `du`, falling back to a plain listing.
+pub fn files_scan(root: str, generation: u64) -> FilesData needs { std.sys.Process, std.sys.Fs } {
+    let exists: bool = try { std.sys.Fs.exists(root.clone())? } catch { std.sys.IoError { .. } => false }
+    if !exists {
+        return FilesData { root: root.clone(), error: .Some("path does not exist"), generation }
+    }
+    let cmd: std.sys.Command = std.sys.Command {
+        program: "/usr/bin/du", args: ["-x", "-d", "1", "-k", root.clone()], cwd: "/",
+        stdout: .Capture, stderr: .Capture, timeout_ns: 30_000_000_000,
+    }
+    let text: str = try { std.sys.Process.run(cmd)?.stdout } catch {
+        std.sys.IoError { .. } => return FilesData { root: root.clone(), error: .Some("du error"), generation },
+        std.sys.Nonzero { output } => output.stdout,
+    }
+    let entries: Vec<FileEntry> = []
+    let total_bytes: u64 = 0u64
+    for line in text.lines() {
+        let tab: u64 = line.find("\t") ?? continue
+        let size_text: str = line[0..tab].trim().clone()
+        let path_text: str = line[tab + 1u64..].clone()
+        let kib: u64 = std.num.parse_u64(size_text) ?? continue
+        let bytes: u64 = kib * 1024u64
+        if path_text == root {
+            total_bytes = bytes
+            continue
+        }
+        let name: str = leaf_name(path_text.clone())
+        let pth: str = path_text.clone()
+        let is_dir: bool = try { let st: std.sys.Stat = std.sys.Fs.lstat(pth)?; st.kind is .Dir } catch { std.sys.IoError { .. } => false }
+        entries.push(FileEntry { name, path: path_text, bytes, is_dir })
+    }
+    entries.sort_by(|a: FileEntry, b: FileEntry| -> std.Ordering { b.bytes.cmp(a.bytes) })
+    if entries.is_empty() {
+        let fb: Vec<FileEntry> = fallback_entries(root.clone())
+        for e in move fb { entries.push(e) }
+        entries.sort_by(|a: FileEntry, b: FileEntry| -> std.Ordering { b.bytes.cmp(a.bytes) })
+    }
+    if entries.len() > 500u64 { entries.truncate(500u64) }
+    FilesData { root: root.clone(), entries, total_bytes, error: .None, generation }
+}
+
+/// Directory listing fallback for paths where du returns no size rows.
+pub fn fallback_entries(root: str) -> Vec<FileEntry> needs { std.sys.Fs } {
+    let out: Vec<FileEntry> = []
+    let list: Vec<std.sys.DirEntry> = try { std.sys.Fs.list(root.clone())? } catch { std.sys.IoError { .. } => return out }
+    for e in list {
+        let path: str = if root.ends_with("/") { "${root}${e.name}" } else { "${root}/${e.name}" }
+        let bytes: u64 = try { std.sys.Fs.lstat(path.clone())?.len } catch { std.sys.IoError { .. } => 0u64 }
+        out.push(FileEntry { name: e.name.clone(), path, bytes, is_dir: e.kind is .Dir })
+    }
+    out
+}
+
+/// The last path component of `path`, ignoring trailing slashes.
+pub fn leaf_name(path: str) -> str {
+    let end: u64 = path.len()
+    while end > 0u64 && path.byte(end - 1u64) == '/' { end -= 1u64 }
+    if end == 0u64 { return path.clone() }
+    let start: u64 = end
+    while start > 0u64 && path.byte(start - 1u64) != '/' { start -= 1u64 }
+    if start == end { return path.clone() }
+    path[start..end].clone()
+}
+
+/// Expands a leading `~` or `~/` against `$HOME`.
+pub fn expand_path(input: str) -> str needs { std.sys.Env } {
+    let t: str = input.trim().clone()
+    let home: str = std.sys.Env.var("HOME") ?? "/"
+    if t == "~" { return home }
+    if t.starts_with("~/") { return "${home}${t[1u64..]}" }
+    if t.is_empty() { return home }
+    t
+}
+
+// ── cache ───────────────────────────────────────────────────────────────────────────────────
+
+pub fn cache_file() -> str needs { std.sys.Env } {
+    "${cache_dir()}/files.json"
+}
+
+/// Loads the persistent directory index, dropping entries older than a week.
+pub fn load_cache() -> Map<str, CachedScan> needs { std.sys.Env, std.sys.Fs, std.sys.Clock } {
+    let out: Map<str, CachedScan> = Map.new()
+    let text: str = try { std.sys.Fs.read_text(cache_file())? } catch {
+        std.sys.IoError { .. } => return out,
+        std.Malformed { .. } => return out,
+    }
+    let loaded: Map<str, CachedScan> = try { std.json.decode<Map<str, CachedScan>>(text)? } catch { std.json.Bad { .. } => return out }
+    let now: u64 = std.sys.Clock.wall().ns.to_u64() / 1_000_000_000u64
+    loaded.for_each(|key: str, entry: CachedScan| {
+        if now.saturating_sub(entry.scanned_at) < 7u64 * 24u64 * 3600u64 { out.insert(key.clone(), entry.clone()) }
+    })
+    out
+}
+
+/// Persists the index, keeping the 32 most recently scanned directories.
+pub fn save_cache(cache: Map<str, CachedScan>) needs { std.sys.Env, std.sys.Fs } {
+    let entries: Vec<(str, CachedScan)> = []
+    cache.for_each(|key: str, entry: CachedScan| { entries.push((key.clone(), entry.clone())) })
+    entries.sort_by(|a: (str, CachedScan), b: (str, CachedScan)| -> std.Ordering { b.1.scanned_at.cmp(a.1.scanned_at) })
+    let trimmed: Map<str, CachedScan> = Map.new()
+    for i in 0..(if entries.len() < 32u64 { entries.len() } else { 32u64 }) {
+        let (k, v) = entries[i]
+        trimmed.insert(k.clone(), v.clone())
+    }
+    let text: str = std.json.encode(trimmed)
+    let _ = try { std.sys.Fs.make_dir_all(cache_dir())?; true } catch { std.sys.IoError { .. } => false }
+    let _ = try { std.sys.write_text(cache_file(), text)?; true } catch { std.sys.IoError { .. } => false }
+}
+
+test "leaf names" {
+    assert leaf_name("/Users/rbalage/CODE") == "CODE"
+    assert leaf_name("/Users/rbalage/CODE/") == "CODE"
+    assert leaf_name("/") == "/"
+}
+
+test "du line parsing shape" {
+    let line: str = "1234\t/Users/rbalage/CODE/foo"
+    let tab: u64 = line.find("\t") ?? 0u64
+    assert tab == 4u64
+    assert line[tab + 1u64..] == "/Users/rbalage/CODE/foo"
+}

@@ -1,0 +1,876 @@
+/// The application state: tabs, histories, selection, modals, input prompts and
+/// the key map. The UI in `ui.blood` only reads this; the loop in `main.blood`
+/// drives refreshes.
+namespace macscope
+
+@derive(Copy, std.Eq)
+pub enum Tab { Dashboard, Processes, Gpu, Sensors, Docker, Services, Ports, Logs, Files }
+
+pub const TAB_COUNT: u64 = 9u64
+
+pub fn Tab.title(t: Tab) -> str {
+    match t {
+        .Dashboard => "Dashboard", .Processes => "Processes", .Gpu => "GPU / ANE", .Sensors => "Sensors",
+        .Docker => "Docker", .Services => "Services", .Ports => "Ports", .Logs => "Logs", .Files => "File",
+    }
+}
+
+pub fn Tab.icon(t: Tab) -> str {
+    match t {
+        .Dashboard => "◈", .Processes => "▤", .Gpu => "▦", .Sensors => "◉",
+        .Docker => "▣", .Services => "◇", .Ports => "⇄", .Logs => "≡", .Files => "▥",
+    }
+}
+
+pub fn Tab.short_title(t: Tab) -> str {
+    match t {
+        .Dashboard => "Dash", .Processes => "Proc", .Gpu => "GPU", .Sensors => "Sens",
+        .Docker => "Dock", .Services => "Svc", .Ports => "Port", .Logs => "Log", .Files => "File",
+    }
+}
+
+pub fn Tab.index(t: Tab) -> u64 {
+    match t {
+        .Dashboard => 0u64, .Processes => 1u64, .Gpu => 2u64, .Sensors => 3u64, .Docker => 4u64,
+        .Services => 5u64, .Ports => 6u64, .Logs => 7u64, .Files => 8u64,
+    }
+}
+
+pub fn Tab.from_index(i: u64) -> Tab {
+    match i {
+        1u64 => .Processes, 2u64 => .Gpu, 3u64 => .Sensors, 4u64 => .Docker,
+        5u64 => .Services, 6u64 => .Ports, 7u64 => .Logs, 8u64 => .Files, _ => .Dashboard,
+    }
+}
+
+pub fn Tab.from_name(name: str) -> Option<Tab> {
+    let n: str = std.text.ascii_lower_str(name)
+    if n == "dashboard" || n == "dash" || n == "home" { .Some(.Dashboard) }
+    else if n == "processes" || n == "proc" || n == "process" { .Some(.Processes) }
+    else if n == "gpu" || n == "ane" { .Some(.Gpu) }
+    else if n == "sensors" || n == "sensor" || n == "power" { .Some(.Sensors) }
+    else if n == "docker" || n == "containers" { .Some(.Docker) }
+    else if n == "services" || n == "launchd" { .Some(.Services) }
+    else if n == "ports" || n == "network" { .Some(.Ports) }
+    else if n == "logs" || n == "log" { .Some(.Logs) }
+    else if n == "files" || n == "disk" { .Some(.Files) }
+    else { .None }
+}
+
+@derive(Copy, std.Eq)
+pub enum ProcessSort { Cpu, Mem, Pid, Name, User, Start }
+
+pub fn ProcessSort.label(s: ProcessSort) -> str {
+    match s { .Cpu => "CPU", .Mem => "MEM", .Pid => "PID", .Name => "NAME", .User => "USER", .Start => "START" }
+}
+
+pub fn ProcessSort.next(s: ProcessSort) -> ProcessSort {
+    match s { .Cpu => .Mem, .Mem => .Pid, .Pid => .Name, .Name => .User, .User => .Start, .Start => .Cpu }
+}
+
+@derive(Copy, std.Eq)
+pub enum PortFilter { All, Tcp, Udp }
+
+pub fn PortFilter.label(p: PortFilter) -> str {
+    match p { .All => "ALL", .Tcp => "TCP", .Udp => "UDP" }
+}
+
+pub fn PortFilter.next(p: PortFilter) -> PortFilter {
+    match p { .All => .Tcp, .Tcp => .Udp, .Udp => .All }
+}
+
+/// A fixed-capacity ring of samples (oldest dropped).
+pub struct History {
+    pub data: Vec<u64> = [],
+    pub cap: u64 = 1024u64,
+}
+
+pub fn History.new(cap: u64) -> History {
+    History { data: Vec.with_capacity<u64>(cap), cap }
+}
+
+pub fn History.push(mut h: History, value: u64) {
+    if h.data.len() == h.cap { let _ = try { h.data.remove(0u64)? } catch { std.NotFound { .. } => 0u64 } }
+    h.data.push(value)
+}
+
+pub fn History.max(h: History) -> u64 {
+    let m: u64 = 0u64
+    for v in h.data { if v > m { m = v } }
+    m
+}
+
+pub struct ProcUiState {
+    pub selected: u64 = 0u64,
+    pub sort: ProcessSort = .Cpu,
+    pub desc: bool = true,
+    pub filter: str = "",
+}
+
+pub struct FilesState {
+    pub root: str = "",
+    pub data: FilesData = FilesData {},
+    pub selected: u64 = 0u64,
+    pub scanning: bool = false,
+    pub has_scanned: bool = false,
+    pub generation: u64 = 0u64,
+}
+
+pub struct LogsState {
+    pub lines: Vec<LogLine> = [],
+    pub level: LogLevel = .Error,
+    pub predicate: str = "",
+    pub paused: bool = false,
+    pub status: str = "starting...",
+    pub generation: u64 = 0u64,
+    pub scroll: u64 = 0u64,
+    /// Set by the key handler when the stream must be (re)started.
+    pub want_restart: bool = false,
+}
+
+@derive(Copy, std.Eq)
+pub enum InputAction { ProcessFilter, LogPredicate, FilesRoot }
+
+pub struct InputState {
+    pub prompt: str = "",
+    pub value: str = "",
+    pub action: InputAction = .ProcessFilter,
+}
+
+pub enum ConfirmAction {
+    KillProcess { pid: u32, name: str },
+    DockerStop { id: str, name: str },
+    DockerRemove { id: str, name: str },
+}
+
+pub enum Modal {
+    Help,
+    ProcessDetail(ProcRow),
+    ContainerDetail(Container),
+    ServiceDetail(LaunchdService),
+    ThemePicker { selected: u64 },
+    Confirm { title: str, message: str, action: ConfirmAction },
+}
+
+pub struct App {
+    pub running: bool = true,
+    pub tab: Tab = .Dashboard,
+    pub theme_idx: u64 = 0u64,
+    pub chart_bg: ChartBackground = .Panel,
+    pub refresh_ms: u64 = 1000u64,
+    pub last_refresh_ns: u64 = 0u64,
+    pub paused: bool = false,
+
+    pub sys: SystemData = SystemData {},
+    pub gpu: GpuData = GpuData {},
+    pub battery: BatteryData = BatteryData {},
+    pub power: Option<PowerSample> = .None,
+    pub power_status: str = "starting rootless sampler…",
+    pub power_error: bool = false,
+
+    pub docker: DockerData = DockerData {},
+    pub services: ServicesData = ServicesData {},
+    pub ports: PortsData = PortsData {},
+    pub files: FilesState = FilesState {},
+    pub logs: LogsState = LogsState {},
+
+    pub cpu_hist: History = History.new(1024u64),
+    pub mem_hist: History = History.new(1024u64),
+    pub rx_hist: History = History.new(1024u64),
+    pub tx_hist: History = History.new(1024u64),
+    pub gpu_hist: History = History.new(1024u64),
+    pub power_hist: History = History.new(1024u64),
+    pub disk_read_hist: History = History.new(1024u64),
+    pub disk_write_hist: History = History.new(1024u64),
+
+    pub procs: ProcUiState = ProcUiState {},
+    pub docker_sel: u64 = 0u64,
+    pub services_sel: u64 = 0u64,
+    pub ports_sel: u64 = 0u64,
+    pub service_filter: str = "",
+    pub hide_apple_services: bool = true,
+    pub port_filter: PortFilter = .All,
+    pub port_filter_text: str = "",
+
+    pub modal: Option<Modal> = .None,
+    pub input: Option<InputState> = .None,
+    pub status: Option<(str, u64)> = .None,
+
+    pub collector: SystemCollector,
+    pub files_cache: Map<str, CachedScan> = Map.new(),
+    pub next_gpu_ns: u64 = 0u64,
+    pub next_battery_ns: u64 = 0u64,
+    pub next_power_ns: u64 = 0u64,
+    pub next_docker_ns: u64 = 0u64,
+    pub next_services_ns: u64 = 0u64,
+    pub next_ports_ns: u64 = 0u64,
+    pub next_files_ns: u64 = 0u64,
+    pub power_interval_ms: u64 = 2000u64,
+}
+
+pub fn App.new(cfg: Config) -> App needs { MacSys, procs.Procs, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let now: u64 = std.sys.Clock.now()
+    let collector: SystemCollector = SystemCollector.new(cfg.hide_root_processes)
+    let files_root: str = if cfg.files_root.trim().is_empty() {
+        std.sys.Env.var("HOME") ?? "/"
+    } else {
+        expand_path(cfg.files_root.clone())
+    }
+    let app: App = App {
+        theme_idx: theme_index_by_name(cfg.theme.clone()),
+        chart_bg: ChartBackground.from_name(cfg.chart_bg.clone()),
+        refresh_ms: if cfg.refresh_ms < 250u64 { 250u64 } else { cfg.refresh_ms },
+        last_refresh_ns: now,
+        collector,
+        files_cache: load_cache(),
+        files: FilesState { root: files_root.clone(), data: FilesData { root: files_root.clone() } },
+        logs: LogsState { level: LogLevel.from_name(cfg.log_level.clone()), predicate: cfg.log_predicate.clone(), status: "starting...".clone() },
+        next_gpu_ns: now,
+        next_battery_ns: now,
+        next_power_ns: now,
+        next_docker_ns: now,
+        next_services_ns: now,
+        next_ports_ns: now,
+    }
+    app
+}
+
+pub fn App.theme(app: App) -> Theme { theme_by_index(app.theme_idx) }
+
+pub fn App.set_tab(mut app: App, tab: Tab) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Env } {
+    app.tab = tab
+    if tab is .Files && !app.files.has_scanned && !app.files.scanning { app.start_file_scan() }
+    if tab is .Logs && app.logs.status == "starting..." { app.logs.want_restart = true }
+}
+
+/// Refreshes the system sample when due; returns true when new data arrived.
+pub fn App.tick(mut app: App) -> bool needs { MacSys, procs.Procs, std.sys.Clock, std.sys.Fs, std.sys.Process } {
+    let now: u64 = std.sys.Clock.now()
+    if app.paused || now < app.last_refresh_ns + app.refresh_ms * 1_000_000u64 { return false }
+    app.last_refresh_ns = now
+    app.sys = app.collector.collect()
+    app.push_histories()
+    if app.tab is .Processes { app.clamp_process_selection() }
+    true
+}
+
+/// Refreshes the slower collectors when due; returns true when anything changed.
+pub fn App.refresh_slow(mut app: App) -> bool needs { MacSys, procs.Procs, std.sys.Clock, std.sys.Fs, std.sys.Process } {
+    let now: u64 = std.sys.Clock.now()
+    let changed: bool = false
+    if now >= app.next_gpu_ns {
+        app.gpu = gpu_sample()
+        app.next_gpu_ns = now + 2_000_000_000u64
+        changed = true
+    }
+    if now >= app.next_battery_ns {
+        app.battery = battery_sample()
+        app.next_battery_ns = now + 15_000_000_000u64
+        changed = true
+    }
+    if now >= app.next_docker_ns {
+        app.docker = docker_sample()
+        app.next_docker_ns = now + 8_000_000_000u64
+        changed = true
+    }
+    if app.tab is .Services && now >= app.next_services_ns {
+        app.services = services_sample()
+        app.next_services_ns = now + 10_000_000_000u64
+        changed = true
+    }
+    if app.tab is .Ports && now >= app.next_ports_ns {
+        app.ports = ports_sample()
+        app.next_ports_ns = now + 3_000_000_000u64
+        changed = true
+    }
+    changed
+}
+
+pub fn App.push_histories(mut app: App) {
+    let cpu: f64 = app.sys.cpu.global.to_f64()
+    app.cpu_hist.push(clamp_pct(cpu).to_u64())
+    app.mem_hist.push(clamp_pct(app.sys.mem_used_ratio() * 100.0).to_u64())
+    let (rx, tx): (f64, f64) = app.sys.aggregate_net()
+    app.rx_hist.push(rx.to_u64())
+    app.tx_hist.push(tx.to_u64())
+    app.gpu_hist.push(clamp_pct(app.gpu.device_util.to_f64()).to_u64())
+    let (read, write): (f64, f64) = app.sys.aggregate_disk()
+    app.disk_read_hist.push(read.to_u64())
+    app.disk_write_hist.push(write.to_u64())
+    if app.power is .Some(p) {
+        let total: f64 = p.combined_power_mw ?? p.package_power_mw ?? p.cpu_power_mw ?? 0.0
+        app.power_hist.push(if total < 0.0 { 0u64 } else { total.to_u64() })
+    }
+}
+
+priv fn clamp_pct(v: f64) -> f64 {
+    if v < 0.0 { 0.0 } else if v > 100.0 { 100.0 } else { v }
+}
+
+pub fn App.set_status(mut app: App, message: str) needs { std.sys.Clock } {
+    app.status = .Some((message.clone(), std.sys.Clock.now()))
+}
+
+pub fn App.status_text(app: App) -> Option<str> needs { std.sys.Clock } {
+    match app.status {
+        .Some(s) => {
+            let (msg, at) = s
+            if std.sys.Clock.now() < at + 4_000_000_000u64 { .Some(msg.clone()) } else { .None }
+        },
+        .None => .None,
+    }
+}
+
+pub fn App.chart_bg_color(app: App, theme: Theme) -> terminal.Color {
+    app.chart_bg.color(theme)
+}
+
+pub fn App.chart_fade_bg(app: App, theme: Theme) -> terminal.Color {
+    let bg: terminal.Color = app.chart_bg_color(theme)
+    if bg is terminal.Color.Default { theme.bg } else { bg }
+}
+
+// ── selection helpers ───────────────────────────────────────────────────────────────────────
+
+/// Indices into `sys.processes` after filtering and sorting.
+pub fn App.sorted_process_indices(app: App) -> Vec<u64> {
+    let filter: str = std.text.ascii_lower_str(app.procs.filter.clone())
+    let indices: Vec<u64> = Vec.with_capacity(app.sys.processes.len())
+    let keys: Vec<str> = Vec.with_capacity(app.sys.processes.len())
+    for i in 0..app.sys.processes.len() {
+        let p: ProcRow = app.sys.processes[i]
+        let key: str = std.text.ascii_lower_str(p.name.clone())
+        if filter.is_empty()
+            || key.contains(filter.clone())
+            || std.text.ascii_lower_str(p.cmd.clone()).contains(filter.clone())
+            || std.text.ascii_lower_str(p.user.clone()).contains(filter.clone()) {
+            indices.push(i)
+            keys.push(key)
+        }
+    }
+    indices.sort_by(|a: u64, b: u64| -> std.Ordering {
+        let pa: ProcRow = app.sys.processes[a]
+        let pb: ProcRow = app.sys.processes[b]
+        let ord: std.Ordering = match app.procs.sort {
+            .Cpu => cmp_f32_desc(pa.cpu, pb.cpu),
+            .Mem => pb.rss.cmp(pa.rss),
+            .Pid => pa.pid.cmp(pb.pid),
+            .Name => std.text.cmp(keys[a].clone(), keys[b].clone()),
+            .User => std.text.cmp(pa.user.clone(), pb.user.clone()),
+            .Start => pa.start_time.cmp(pb.start_time),
+        }
+        if app.procs.desc { ord } else { invert_ord(ord) }
+    })
+    indices
+}
+
+pub fn invert_ord(o: std.Ordering) -> std.Ordering {
+    match o { .Less => .Greater, .Greater => .Less, .Equal => .Equal }
+}
+
+pub fn App.clamp_process_selection(mut app: App) {
+    let len: u64 = app.sorted_process_indices().len()
+    if len == 0u64 { app.procs.selected = 0u64 } else if app.procs.selected >= len { app.procs.selected = len - 1u64 }
+}
+
+pub fn App.selected_process(app: App) -> Option<ProcRow> {
+    let indices: Vec<u64> = app.sorted_process_indices()
+    if app.procs.selected < indices.len() {
+        let idx: u64 = indices[app.procs.selected]
+        if idx < app.sys.processes.len() { return .Some(app.sys.processes[idx].clone()) }
+    }
+    .None
+}
+
+pub fn App.selected_container(app: App) -> Option<Container> {
+    if app.docker_sel < app.docker.containers.len() { .Some(app.docker.containers[app.docker_sel].clone()) } else { .None }
+}
+
+/// Indices into `ports.rows` after the proto and text filters.
+pub fn App.filtered_ports(app: App) -> Vec<u64> {
+    let filter: str = std.text.ascii_lower_str(app.port_filter_text.clone())
+    let out: Vec<u64> = []
+    for i in 0..app.ports.rows.len() {
+        let row: PortRow = app.ports.rows[i]
+        let proto_ok: bool = match app.port_filter {
+            .All => true,
+            .Tcp => row.proto == "TCP",
+            .Udp => row.proto == "UDP",
+        }
+        if !proto_ok { continue }
+        if filter.is_empty()
+            || std.text.ascii_lower_str(row.command.clone()).contains(filter.clone())
+            || std.text.ascii_lower_str(row.user.clone()).contains(filter.clone())
+            || row.address.contains(filter.clone())
+            || "${row.port}".contains(filter.clone()) {
+            out.push(i)
+        }
+    }
+    out
+}
+
+pub fn App.selected_port(app: App) -> Option<PortRow> {
+    let idxs: Vec<u64> = app.filtered_ports()
+    if app.ports_sel < idxs.len() { .Some(app.ports.rows[idxs[app.ports_sel]].clone()) } else { .None }
+}
+
+/// Indices into `services.launchd` after the Apple and text filters.
+pub fn App.filtered_services(app: App) -> Vec<u64> {
+    let filter: str = std.text.ascii_lower_str(app.service_filter.clone())
+    let out: Vec<u64> = []
+    for i in 0..app.services.launchd.len() {
+        let s: LaunchdService = app.services.launchd[i]
+        if app.hide_apple_services && s.label.starts_with("com.apple.") { continue }
+        if filter.is_empty() || std.text.ascii_lower_str(s.label.clone()).contains(filter.clone()) { out.push(i) }
+    }
+    out
+}
+
+pub fn App.selected_service(app: App) -> Option<LaunchdService> {
+    let idxs: Vec<u64> = app.filtered_services()
+    if app.services_sel < idxs.len() { .Some(app.services.launchd[idxs[app.services_sel]].clone()) } else { .None }
+}
+
+pub fn App.selected_file(app: App) -> Option<FileEntry> {
+    if app.files.selected < app.files.data.entries.len() { .Some(app.files.data.entries[app.files.selected].clone()) } else { .None }
+}
+
+// ── file scan ───────────────────────────────────────────────────────────────────────────────
+
+pub fn App.start_file_scan(mut app: App) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Env } {
+    app.files.generation += 1u64
+    app.files.scanning = true
+    app.files.has_scanned = true
+    app.files.data.error = .None
+    let key: str = app.files.root.clone()
+    app.files.data.root = key.clone()
+    let cached: Option<CachedScan> = app.files_cache.get_cloned(key.clone())
+    match cached {
+        .Some(c) => {
+            let mut_data: FilesData = c.data.clone()
+            mut_data.generation = app.files.generation
+            mut_data.error = .None
+            app.files.data = mut_data
+            app.files.selected = 0u64
+        },
+        .None => {
+            app.files.data.entries.clear()
+            app.files.data.total_bytes = 0u64
+        },
+    }
+    let data: FilesData = files_scan(app.files.root.clone(), app.files.generation)
+    app.files.scanning = false
+    app.files.data = data
+    app.files.selected = 0u64
+    let now: u64 = std.sys.Clock.wall().ns.to_u64() / 1_000_000_000u64
+    app.files_cache.insert(key, CachedScan { data: app.files.data.clone(), scanned_at: now })
+    save_cache(app.files_cache.clone())
+}
+
+// ── key handling ────────────────────────────────────────────────────────────────────────────
+
+pub fn App.handle_key(mut app: App, code: u32, mods: u8) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Env, MacSys, procs.Procs } {
+    if (mods & terminal.MOD_CTRL) != 0u8 && (code == 'c' || code == 'C' || code == 3u32) {
+        app.running = false
+        return
+    }
+    if app.input is .Some(_) { app.handle_input_key(code); return }
+    if app.modal is .Some(_) { app.handle_modal_key(code); return }
+
+    if code == 'q' { app.running = false; return }
+    if code == '?' { app.modal = .Some(.Help); return }
+    if code == terminal.KEY_TAB {
+        if (mods & terminal.MOD_SHIFT) != 0u8 { app.set_tab(Tab.from_index((app.tab.index() + TAB_COUNT - 1u64) % TAB_COUNT)) }
+        else { app.set_tab(Tab.from_index((app.tab.index() + 1u64) % TAB_COUNT)) }
+        return
+    }
+    if code >= '1' && code <= '9' { app.set_tab(Tab.from_index((code - '1').to_u64())); return }
+    if code == 'T' { app.open_theme_picker(); return }
+    if code == 'B' {
+        app.chart_bg = app.chart_bg.next()
+        app.set_status("chart background: ${app.chart_bg.label()} (B cycles)")
+        return
+    }
+    if code == 'p' {
+        app.paused = !app.paused
+        app.set_status(if app.paused { "refresh paused" } else { "refresh resumed" })
+        return
+    }
+    if code == 'R' {
+        app.last_refresh_ns = 0u64
+        let _ = app.tick()
+        app.set_status("refreshed")
+        return
+    }
+    if code == '+' || code == '=' {
+        let next: u64 = if app.refresh_ms + 250u64 > 5000u64 { 5000u64 } else { app.refresh_ms + 250u64 }
+        app.refresh_ms = next
+        app.set_status("refresh: ${refresh_interval(next)}")
+        return
+    }
+    if code == '-' || code == '_' {
+        let next: u64 = if app.refresh_ms < 500u64 { 250u64 } else { app.refresh_ms - 250u64 }
+        app.refresh_ms = next
+        app.set_status("refresh: ${refresh_interval(next)}")
+        return
+    }
+    if code == terminal.KEY_ESCAPE {
+        if app.tab is .Processes && !app.procs.filter.is_empty() {
+            app.procs.filter = ""
+            app.clamp_process_selection()
+        }
+        return
+    }
+    match app.tab {
+        .Processes => app.handle_processes_key(code),
+        .Docker => app.handle_docker_key(code),
+        .Services => app.handle_services_key(code),
+        .Ports => app.handle_ports_key(code),
+        .Logs => app.handle_logs_key(code),
+        .Files => app.handle_files_key(code),
+        _ => (),
+    }
+}
+
+pub fn App.handle_processes_key(mut app: App, code: u32) needs { std.sys.Clock } {
+    let len: u64 = app.sorted_process_indices().len()
+    if code == terminal.KEY_UP || code == 'k' { app.move_proc_selection(len, -1i64) }
+    else if code == terminal.KEY_DOWN || code == 'j' { app.move_proc_selection(len, 1i64) }
+    else if code == terminal.KEY_PAGE_UP { app.move_proc_selection(len, -10i64) }
+    else if code == terminal.KEY_PAGE_DOWN { app.move_proc_selection(len, 10i64) }
+    else if code == terminal.KEY_HOME { app.procs.selected = 0u64 }
+    else if code == terminal.KEY_END { if len > 0u64 { app.procs.selected = len - 1u64 } }
+    else if code == 's' {
+        app.procs.sort = app.procs.sort.next()
+        app.set_status("sort: ${app.procs.sort.label()}")
+    } else if code == 'o' {
+        app.procs.desc = !app.procs.desc
+        app.set_status("order: ${if app.procs.desc { "descending" } else { "ascending" }}")
+    } else if code == '/' || code == 'f' {
+        app.open_input(.ProcessFilter)
+    } else if code == 'x' {
+        app.procs.filter = ""
+        app.clamp_process_selection()
+    } else if code == terminal.KEY_ENTER {
+        match app.selected_process() {
+            .Some(p) => app.modal = .Some(.ProcessDetail(p)),
+            .None => (),
+        }
+    } else if code == 'K' {
+        match app.selected_process() {
+            .Some(p) => app.modal = .Some(.Confirm {
+                title: "Stop process".clone(),
+                message: "${p.name} (PID ${p.pid}) — y = SIGTERM, x = SIGKILL",
+                action: ConfirmAction.KillProcess { pid: p.pid, name: p.name.clone() },
+            }),
+            .None => (),
+        }
+    }
+}
+
+pub fn App.move_proc_selection(mut app: App, len: u64, delta: i64) {
+    if len == 0u64 { app.procs.selected = 0u64; return }
+    let cur: i64 = app.procs.selected.to_i64()
+    let next: i64 = cur + delta
+    let max: i64 = (len - 1u64).to_i64()
+    app.procs.selected = (if next < 0i64 { 0i64 } else if next > max { max } else { next }).to_u64()
+}
+
+pub fn App.handle_docker_key(mut app: App, code: u32) needs { std.sys.Clock, std.sys.Process } {
+    let len: u64 = app.docker.containers.len()
+    if code == terminal.KEY_UP || code == 'k' { app.docker_sel = step_sel(app.docker_sel, len, -1i64) }
+    else if code == terminal.KEY_DOWN || code == 'j' { app.docker_sel = step_sel(app.docker_sel, len, 1i64) }
+    else if code == terminal.KEY_PAGE_UP { app.docker_sel = step_sel(app.docker_sel, len, -10i64) }
+    else if code == terminal.KEY_PAGE_DOWN { app.docker_sel = step_sel(app.docker_sel, len, 10i64) }
+    else if code == terminal.KEY_ENTER {
+        match app.selected_container() { .Some(c) => app.modal = .Some(.ContainerDetail(c)), .None => () }
+    } else if code == 's' {
+        match app.selected_container() {
+            .Some(c) => { docker_action(.Start, c.id.clone()); app.set_status("docker start: ${c.name}") },
+            .None => (),
+        }
+    } else if code == 't' {
+        match app.selected_container() {
+            .Some(c) => app.modal = .Some(.Confirm {
+                title: "Stop container".clone(),
+                message: "Stop ${c.name} (${c.id}).",
+                action: ConfirmAction.DockerStop { id: c.id.clone(), name: c.name.clone() },
+            }),
+            .None => (),
+        }
+    } else if code == 'r' {
+        match app.selected_container() {
+            .Some(c) => { docker_action(.Restart, c.id.clone()); app.set_status("docker restart: ${c.name}") },
+            .None => (),
+        }
+    } else if code == 'd' {
+        match app.selected_container() {
+            .Some(c) => app.modal = .Some(.Confirm {
+                title: "Delete container".clone(),
+                message: "Permanently delete ${c.name} (${c.id}).",
+                action: ConfirmAction.DockerRemove { id: c.id.clone(), name: c.name.clone() },
+            }),
+            .None => (),
+        }
+    }
+}
+
+pub fn App.handle_services_key(mut app: App, code: u32) needs { std.sys.Clock } {
+    let len: u64 = app.filtered_services().len()
+    if code == terminal.KEY_UP || code == 'k' { app.services_sel = step_sel(app.services_sel, len, -1i64) }
+    else if code == terminal.KEY_DOWN || code == 'j' { app.services_sel = step_sel(app.services_sel, len, 1i64) }
+    else if code == terminal.KEY_PAGE_UP { app.services_sel = step_sel(app.services_sel, len, -10i64) }
+    else if code == terminal.KEY_PAGE_DOWN { app.services_sel = step_sel(app.services_sel, len, 10i64) }
+    else if code == '/' { app.open_input(.ProcessFilter) }
+    else if code == 'a' {
+        app.hide_apple_services = !app.hide_apple_services
+        app.set_status(if app.hide_apple_services { "Apple services hidden" } else { "all services visible" })
+    } else if code == terminal.KEY_ENTER {
+        match app.selected_service() { .Some(s) => app.modal = .Some(.ServiceDetail(s)), .None => () }
+    }
+}
+
+pub fn App.handle_ports_key(mut app: App, code: u32) needs { std.sys.Clock } {
+    let len: u64 = app.filtered_ports().len()
+    if code == terminal.KEY_UP || code == 'k' { app.ports_sel = step_sel(app.ports_sel, len, -1i64) }
+    else if code == terminal.KEY_DOWN || code == 'j' { app.ports_sel = step_sel(app.ports_sel, len, 1i64) }
+    else if code == terminal.KEY_PAGE_UP { app.ports_sel = step_sel(app.ports_sel, len, -10i64) }
+    else if code == terminal.KEY_PAGE_DOWN { app.ports_sel = step_sel(app.ports_sel, len, 10i64) }
+    else if code == 't' {
+        app.port_filter = app.port_filter.next()
+        app.set_status("port filter: ${app.port_filter.label()}")
+    } else if code == '/' {
+        app.input = .Some(InputState { prompt: "Port filter".clone(), value: app.port_filter_text.clone(), action: .ProcessFilter })
+    } else if code == 'K' {
+        match app.selected_port() {
+            .Some(row) => app.modal = .Some(.Confirm {
+                title: "Stop process".clone(),
+                message: "SIGTERM ${row.command} (PID ${row.pid}) on ${row.address}:${row.port}?",
+                action: ConfirmAction.KillProcess { pid: row.pid, name: row.command.clone() },
+            }),
+            .None => (),
+        }
+    }
+}
+
+pub fn App.handle_logs_key(mut app: App, code: u32) needs { std.sys.Clock } {
+    if code == ' ' {
+        app.logs.paused = !app.logs.paused
+        if !app.logs.paused { app.logs.scroll = 0u64 }
+        app.set_status(if app.logs.paused { "log stream paused (view frozen)" } else { "following log stream" })
+    } else if code == 'c' {
+        app.logs.lines.clear()
+        app.logs.scroll = 0u64
+    } else if code == 'l' {
+        app.logs.level = app.logs.level.next()
+        app.logs.want_restart = true
+        app.set_status("log level: ${app.logs.level.label()}")
+    } else if code == 'f' {
+        app.open_input(.LogPredicate)
+    } else if code == terminal.KEY_UP || code == 'k' {
+        let max: u64 = app.logs.lines.len().saturating_sub(1u64)
+        app.logs.scroll = if app.logs.scroll + 1u64 > max { max } else { app.logs.scroll + 1u64 }
+    } else if code == terminal.KEY_DOWN || code == 'j' {
+        app.logs.scroll = app.logs.scroll.saturating_sub(1u64)
+    } else if code == terminal.KEY_PAGE_UP {
+        let max: u64 = app.logs.lines.len().saturating_sub(1u64)
+        app.logs.scroll = if app.logs.scroll + 20u64 > max { max } else { app.logs.scroll + 20u64 }
+    } else if code == terminal.KEY_PAGE_DOWN {
+        app.logs.scroll = app.logs.scroll.saturating_sub(20u64)
+    } else if code == 'g' {
+        app.logs.scroll = app.logs.lines.len().saturating_sub(1u64)
+    } else if code == 'G' {
+        app.logs.scroll = 0u64
+    }
+}
+
+pub fn App.handle_files_key(mut app: App, code: u32) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let len: u64 = app.files.data.entries.len()
+    if code == terminal.KEY_UP || code == 'k' { app.files.selected = step_sel(app.files.selected, len, -1i64) }
+    else if code == terminal.KEY_DOWN || code == 'j' { app.files.selected = step_sel(app.files.selected, len, 1i64) }
+    else if code == terminal.KEY_PAGE_UP { app.files.selected = step_sel(app.files.selected, len, -10i64) }
+    else if code == terminal.KEY_PAGE_DOWN { app.files.selected = step_sel(app.files.selected, len, 10i64) }
+    else if code == terminal.KEY_ENTER {
+        match app.selected_file() {
+            .Some(e) => if e.is_dir { app.files.root = e.path.clone(); app.start_file_scan() },
+            .None => (),
+        }
+    } else if code == terminal.KEY_BACKSPACE {
+        let parent: str = std.path.parent(app.files.root.clone()) ?? app.files.root.clone()
+        if parent != app.files.root { app.files.root = parent; app.start_file_scan() }
+    } else if code == 'd' {
+        app.open_input(.FilesRoot)
+    } else if code == 'r' {
+        app.start_file_scan()
+    }
+}
+
+pub fn step_sel(cur: u64, len: u64, delta: i64) -> u64 {
+    if len == 0u64 { return 0u64 }
+    let next: i64 = cur.to_i64() + delta
+    let max: i64 = (len - 1u64).to_i64()
+    (if next < 0i64 { 0i64 } else if next > max { max } else { next }).to_u64()
+}
+
+pub fn App.open_input(mut app: App, action: InputAction) {
+    let prompt: str = match action {
+        .ProcessFilter => "Filter (name / command / user)".clone(),
+        .LogPredicate => "Log predicate".clone(),
+        .FilesRoot => "Directory".clone(),
+    }
+    let value: str = match action {
+        .ProcessFilter => match app.tab {
+            .Processes => app.procs.filter.clone(),
+            .Ports => app.port_filter_text.clone(),
+            .Services => app.service_filter.clone(),
+            _ => "".clone(),
+        },
+        .LogPredicate => app.logs.predicate.clone(),
+        .FilesRoot => app.files.root.clone(),
+    }
+    app.input = .Some(InputState { prompt, value, action })
+}
+
+pub fn App.handle_input_key(mut app: App, code: u32) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let cur: Option<InputState> = std.mem.take(mut app.input)
+    let .Some(inp) = cur else { return }
+    if code == terminal.KEY_ESCAPE { return }
+    if code == terminal.KEY_ENTER { app.submit_input(inp); return }
+    if code == terminal.KEY_BACKSPACE {
+        let v: str = inp.value.clone()
+        if v.len() > 0u64 {
+            let cut: u64 = v.floor_char_boundary(v.len() - 1u64)
+            inp.value = v[0..cut].clone()
+        }
+    } else if code >= 32u32 && code < 127u32 {
+        inp.value.push_char(std.text.Char(code))
+    }
+    app.input = .Some(inp)
+}
+
+pub fn App.submit_input(mut app: App, inp: InputState) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Env } {
+    match inp.action {
+        .ProcessFilter => match app.tab {
+            .Processes => { app.procs.filter = inp.value.clone(); app.clamp_process_selection() },
+            .Ports => app.port_filter_text = inp.value.clone(),
+            .Services => app.service_filter = inp.value.clone(),
+            _ => (),
+        },
+        .LogPredicate => {
+            app.logs.predicate = inp.value.clone()
+            app.logs.want_restart = true
+        },
+        .FilesRoot => {
+            app.files.root = expand_path(inp.value.clone())
+            app.start_file_scan()
+        },
+    }
+}
+
+pub fn App.open_theme_picker(mut app: App) {
+    app.modal = .Some(.ThemePicker { selected: app.theme_idx })
+}
+
+pub fn App.handle_modal_key(mut app: App, code: u32) needs { std.sys.Clock, std.sys.Process } {
+    let cur: Option<Modal> = std.mem.take(mut app.modal)
+    let .Some(modal) = cur else { return }
+    match move modal {
+        .Help => {
+            if code == terminal.KEY_ESCAPE || code == 'q' || code == '?' || code == terminal.KEY_ENTER { return }
+            app.modal = .Some(.Help)
+        },
+        .ProcessDetail(p) => {
+            if code == terminal.KEY_ESCAPE || code == 'q' || code == terminal.KEY_ENTER { return }
+            app.modal = .Some(.ProcessDetail(p))
+        },
+        .ContainerDetail(c) => {
+            if code == terminal.KEY_ESCAPE || code == 'q' || code == terminal.KEY_ENTER { return }
+            app.modal = .Some(.ContainerDetail(c))
+        },
+        .ServiceDetail(s) => {
+            if code == terminal.KEY_ESCAPE || code == 'q' || code == terminal.KEY_ENTER { return }
+            app.modal = .Some(.ServiceDetail(s))
+        },
+        .ThemePicker { selected: sel } => {
+            let mut_sel: u64 = sel
+            if code == terminal.KEY_UP || code == 'k' {
+                mut_sel = if sel > 0u64 { sel - 1u64 } else { 0u64 }
+                app.theme_idx = mut_sel
+            } else if code == terminal.KEY_DOWN || code == 'j' {
+                mut_sel = if sel + 1u64 < THEME_NAMES.len() { sel + 1u64 } else { THEME_NAMES.len() - 1u64 }
+                app.theme_idx = mut_sel
+            } else if code == terminal.KEY_HOME {
+                mut_sel = 0u64
+                app.theme_idx = 0u64
+            } else if code == terminal.KEY_END {
+                mut_sel = THEME_NAMES.len() - 1u64
+                app.theme_idx = mut_sel
+            } else if code == terminal.KEY_ENTER || code == terminal.KEY_ESCAPE || code == 'q' {
+                return
+            }
+            app.modal = .Some(.ThemePicker { selected: mut_sel })
+        },
+        .Confirm { title, message, action } => {
+            if code == 'y' || code == 'Y' {
+                app.execute_confirm(action)
+                return
+            }
+            if code == 'x' || code == 'X' {
+                match action {
+                    .KillProcess { pid, name } => app.signal_process(pid, name.clone(), 9i32),
+                    _ => app.execute_confirm(action),
+                }
+                return
+            }
+            if code == terminal.KEY_ESCAPE || code == 'n' || code == 'N' { return }
+            app.modal = .Some(.Confirm { title, message, action })
+        },
+    }
+}
+
+pub fn App.execute_confirm(mut app: App, action: ConfirmAction) needs { std.sys.Clock, std.sys.Process } {
+    match action {
+        .KillProcess { pid, name } => app.signal_process(pid, name, 15i32),
+        .DockerStop { id, name } => { docker_action(.Stop, id.clone()); app.set_status("docker stop: ${name}") },
+        .DockerRemove { id, name } => { docker_action(.Remove, id.clone()); app.set_status("docker rm: ${name}") },
+    }
+}
+
+pub fn App.signal_process(mut app: App, pid: u32, name: str, signal: i32) needs { std.sys.Clock, std.sys.Process } {
+    if pid <= 1u32 || pid == std.os.current_pid() {
+        app.set_status("cannot stop this process")
+        return
+    }
+    let res: bool = try { std.sys.Process.kill(pid.to_u64(), signal)?; true } catch { std.os.Errno { .. } => false }
+    if res {
+        let sig: str = if signal == 9i32 { "SIGKILL" } else { "SIGTERM" }
+        app.set_status("${sig} → ${name} (PID ${pid})")
+    } else {
+        app.set_status("kill failed")
+    }
+}
+
+test "tab names round-trip" {
+    assert Tab.from_name("gpu") is .Some(.Gpu)
+    assert Tab.from_name("nope") is .None
+    assert Tab.from_index(4u64) is .Docker
+    assert Tab.index(.Files) == 8u64
+}
+
+test "history keeps capacity" {
+    let h: History = History.new(3u64)
+    h.push(1u64)
+    h.push(2u64)
+    h.push(3u64)
+    h.push(4u64)
+    assert h.data.len() == 3u64
+    assert h.data[0] == 2u64
+    assert h.max() == 4u64
+}
+
+test "selection steps clamp" {
+    assert step_sel(0u64, 5u64, -1i64) == 0u64
+    assert step_sel(4u64, 5u64, 1i64) == 4u64
+    assert step_sel(2u64, 5u64, 1i64) == 3u64
+    assert step_sel(0u64, 0u64, 1i64) == 0u64
+}

@@ -1,0 +1,311 @@
+/// The 18 built-in palettes, the chart-surface modes and the small colour algebra
+/// the UI uses (mixing, lightening, fading, tinted pills).
+namespace macscope
+
+/// Semantic colour palette. Backgrounds are layered macOS-style: window (bg),
+/// elevated panel (panel_bg), alternating rows (row_alt) and controls (key_bg).
+@derive(Copy)
+pub struct Theme {
+    pub bg: terminal.Color,
+    pub fg: terminal.Color,
+    pub dim: terminal.Color,
+    pub border: terminal.Color,
+    pub accent: terminal.Color,
+    pub ok: terminal.Color,
+    pub warn: terminal.Color,
+    pub crit: terminal.Color,
+    pub cpu: terminal.Color,
+    pub mem: terminal.Color,
+    pub net_rx: terminal.Color,
+    pub net_tx: terminal.Color,
+    pub disk: terminal.Color,
+    pub gpu: terminal.Color,
+    pub ane: terminal.Color,
+    pub selected_bg: terminal.Color,
+    pub header_bg: terminal.Color,
+}
+
+/// How the plot area is painted. "panel" avoids contrast holes; "terminal"
+/// uses Default so the terminal's own background and transparency show through.
+@derive(Copy, std.Eq)
+pub enum ChartBackground {
+    Panel,
+    Terminal,
+    Subtle,
+    Dark,
+}
+
+pub fn ChartBackground.from_name(name: str) -> ChartBackground {
+    let n: str = std.text.ascii_lower_str(name)
+    if n == "terminal" || n == "reset" || n == "transparent" { .Terminal }
+    else if n == "subtle" || n == "muted" { .Subtle }
+    else if n == "dark" || n == "deep" { .Dark }
+    else { .Panel }
+}
+
+pub fn ChartBackground.next(b: ChartBackground) -> ChartBackground {
+    match b {
+        .Panel => .Terminal,
+        .Terminal => .Subtle,
+        .Subtle => .Dark,
+        .Dark => .Panel,
+    }
+}
+
+pub fn ChartBackground.label(b: ChartBackground) -> str {
+    match b {
+        .Panel => "panel",
+        .Terminal => "terminal",
+        .Subtle => "subtle",
+        .Dark => "dark",
+    }
+}
+
+pub fn ChartBackground.color(b: ChartBackground, theme: Theme) -> terminal.Color {
+    match b {
+        .Panel => panel_bg(theme),
+        .Terminal => terminal.Color.Default,
+        .Subtle => mix(panel_bg(theme), terminal.rgb(0u8, 0u8, 0u8), 0.12),
+        .Dark => graph_bg(theme),
+    }
+}
+
+/// The palette names in picker order.
+pub const THEME_NAMES: [str; 18] = [
+    "sonoma", "sequoia", "graphite", "midnight", "tokyo-night", "catppuccin",
+    "gruvbox", "nord", "dracula", "rose-pine", "kanagawa", "everforest",
+    "one-dark", "solarized-dark", "amoled", "amoled-violet", "amoled-ember", "mono",
+]
+
+/// The index of `name` in [[THEME_NAMES]]; unknown names fall back to sonoma (0).
+pub fn theme_index_by_name(name: str) -> u64 {
+    let n: str = std.text.ascii_lower_str(name)
+    for i in 0..THEME_NAMES.len() {
+        if THEME_NAMES[i] == n { return i }
+    }
+    0
+}
+
+pub fn theme_name(index: u64) -> str {
+    if index < THEME_NAMES.len() { THEME_NAMES[index].clone() } else { "sonoma" }
+}
+
+priv fn c(r: u8, g: u8, b: u8) -> terminal.Color { terminal.rgb(r, g, b) }
+
+/// The palette at `index` (clamped to sonoma).
+pub fn theme_by_index(index: u64) -> Theme {
+    match index {
+        1u64 => Theme { // sequoia
+            bg: c(11, 16, 32), fg: c(231, 237, 247), dim: c(124, 138, 165), border: c(35, 48, 74),
+            accent: c(94, 234, 212), ok: c(74, 222, 128), warn: c(251, 191, 36), crit: c(251, 113, 133),
+            cpu: c(94, 234, 212), mem: c(167, 139, 250), net_rx: c(56, 189, 248), net_tx: c(74, 222, 128),
+            disk: c(251, 191, 36), gpu: c(192, 132, 252), ane: c(244, 114, 182),
+            selected_bg: c(27, 58, 82), header_bg: c(7, 11, 20),
+        },
+        2u64 => Theme { // graphite
+            bg: c(26, 26, 28), fg: c(232, 232, 234), dim: c(138, 138, 142), border: c(54, 54, 58),
+            accent: c(209, 209, 214), ok: c(161, 201, 160), warn: c(217, 194, 122), crit: c(217, 133, 133),
+            cpu: c(199, 199, 204), mem: c(174, 174, 178), net_rx: c(154, 213, 232), net_tx: c(161, 201, 160),
+            disk: c(217, 194, 122), gpu: c(184, 184, 190), ane: c(214, 163, 200),
+            selected_bg: c(44, 44, 48), header_bg: c(17, 17, 19),
+        },
+        3u64 => Theme { // midnight
+            bg: c(13, 17, 23), fg: c(230, 237, 243), dim: c(139, 148, 158), border: c(48, 54, 61),
+            accent: c(88, 166, 255), ok: c(63, 185, 80), warn: c(210, 153, 34), crit: c(248, 81, 73),
+            cpu: c(88, 166, 255), mem: c(188, 140, 255), net_rx: c(121, 192, 255), net_tx: c(63, 185, 80),
+            disk: c(227, 179, 65), gpu: c(188, 140, 255), ane: c(247, 120, 186),
+            selected_bg: c(31, 51, 80), header_bg: c(9, 12, 16),
+        },
+        4u64 => Theme { // tokyo-night
+            bg: c(26, 27, 38), fg: c(192, 202, 245), dim: c(86, 95, 137), border: c(59, 66, 97),
+            accent: c(122, 162, 247), ok: c(158, 206, 106), warn: c(224, 175, 104), crit: c(247, 118, 142),
+            cpu: c(122, 162, 247), mem: c(187, 154, 247), net_rx: c(125, 207, 255), net_tx: c(158, 206, 106),
+            disk: c(224, 175, 104), gpu: c(187, 154, 247), ane: c(255, 158, 100),
+            selected_bg: c(41, 46, 66), header_bg: c(22, 22, 30),
+        },
+        5u64 => Theme { // catppuccin
+            bg: c(30, 30, 46), fg: c(205, 214, 244), dim: c(108, 112, 134), border: c(69, 71, 90),
+            accent: c(137, 180, 250), ok: c(166, 227, 161), warn: c(249, 226, 175), crit: c(243, 139, 168),
+            cpu: c(137, 180, 250), mem: c(203, 166, 247), net_rx: c(137, 220, 235), net_tx: c(166, 227, 161),
+            disk: c(250, 179, 135), gpu: c(245, 194, 231), ane: c(180, 190, 254),
+            selected_bg: c(49, 50, 68), header_bg: c(24, 24, 37),
+        },
+        6u64 => Theme { // gruvbox
+            bg: c(40, 40, 40), fg: c(235, 219, 178), dim: c(146, 131, 116), border: c(80, 73, 69),
+            accent: c(131, 165, 152), ok: c(184, 187, 38), warn: c(250, 189, 47), crit: c(251, 73, 52),
+            cpu: c(131, 165, 152), mem: c(211, 134, 155), net_rx: c(142, 192, 124), net_tx: c(215, 153, 33),
+            disk: c(250, 189, 47), gpu: c(177, 98, 134), ane: c(104, 157, 106),
+            selected_bg: c(60, 56, 54), header_bg: c(29, 32, 33),
+        },
+        7u64 => Theme { // nord
+            bg: c(46, 52, 64), fg: c(216, 222, 233), dim: c(76, 86, 106), border: c(67, 76, 94),
+            accent: c(136, 192, 208), ok: c(163, 190, 140), warn: c(235, 203, 139), crit: c(191, 97, 106),
+            cpu: c(136, 192, 208), mem: c(180, 142, 173), net_rx: c(143, 188, 187), net_tx: c(163, 190, 140),
+            disk: c(208, 135, 112), gpu: c(129, 161, 193), ane: c(94, 129, 172),
+            selected_bg: c(59, 66, 82), header_bg: c(38, 43, 53),
+        },
+        8u64 => Theme { // dracula
+            bg: c(40, 42, 54), fg: c(248, 248, 242), dim: c(98, 114, 164), border: c(68, 71, 90),
+            accent: c(189, 147, 249), ok: c(80, 250, 123), warn: c(241, 250, 140), crit: c(255, 85, 85),
+            cpu: c(139, 233, 253), mem: c(255, 121, 198), net_rx: c(139, 233, 253), net_tx: c(80, 250, 123),
+            disk: c(255, 184, 108), gpu: c(189, 147, 249), ane: c(255, 121, 198),
+            selected_bg: c(68, 71, 90), header_bg: c(33, 34, 44),
+        },
+        9u64 => Theme { // rose-pine
+            bg: c(25, 23, 36), fg: c(224, 222, 244), dim: c(110, 106, 134), border: c(38, 35, 58),
+            accent: c(196, 167, 231), ok: c(156, 207, 216), warn: c(246, 193, 119), crit: c(235, 111, 146),
+            cpu: c(156, 207, 216), mem: c(235, 188, 186), net_rx: c(156, 207, 216), net_tx: c(49, 116, 143),
+            disk: c(246, 193, 119), gpu: c(196, 167, 231), ane: c(235, 111, 146),
+            selected_bg: c(38, 35, 58), header_bg: c(31, 29, 46),
+        },
+        10u64 => Theme { // kanagawa
+            bg: c(31, 31, 40), fg: c(220, 215, 186), dim: c(114, 113, 105), border: c(42, 42, 55),
+            accent: c(126, 156, 216), ok: c(152, 187, 108), warn: c(230, 195, 132), crit: c(228, 104, 118),
+            cpu: c(126, 156, 216), mem: c(149, 127, 184), net_rx: c(127, 180, 202), net_tx: c(152, 187, 108),
+            disk: c(255, 160, 102), gpu: c(149, 127, 184), ane: c(210, 126, 153),
+            selected_bg: c(45, 79, 103), header_bg: c(22, 22, 29),
+        },
+        11u64 => Theme { // everforest
+            bg: c(45, 53, 59), fg: c(211, 198, 170), dim: c(133, 146, 137), border: c(61, 72, 77),
+            accent: c(167, 192, 128), ok: c(167, 192, 128), warn: c(219, 188, 127), crit: c(230, 126, 128),
+            cpu: c(127, 187, 179), mem: c(214, 153, 182), net_rx: c(131, 192, 146), net_tx: c(167, 192, 128),
+            disk: c(230, 152, 117), gpu: c(214, 153, 182), ane: c(230, 126, 128),
+            selected_bg: c(71, 82, 88), header_bg: c(35, 42, 46),
+        },
+        12u64 => Theme { // one-dark
+            bg: c(40, 44, 52), fg: c(171, 178, 191), dim: c(92, 99, 112), border: c(62, 68, 81),
+            accent: c(97, 175, 239), ok: c(152, 195, 121), warn: c(229, 192, 123), crit: c(224, 108, 117),
+            cpu: c(97, 175, 239), mem: c(198, 120, 221), net_rx: c(86, 182, 194), net_tx: c(152, 195, 121),
+            disk: c(209, 154, 102), gpu: c(198, 120, 221), ane: c(224, 108, 117),
+            selected_bg: c(62, 68, 81), header_bg: c(33, 37, 43),
+        },
+        13u64 => Theme { // solarized-dark
+            bg: c(0, 43, 54), fg: c(238, 232, 213), dim: c(147, 161, 161), border: c(7, 54, 66),
+            accent: c(38, 139, 210), ok: c(133, 153, 0), warn: c(181, 137, 0), crit: c(220, 50, 47),
+            cpu: c(38, 139, 210), mem: c(211, 54, 130), net_rx: c(42, 161, 152), net_tx: c(133, 153, 0),
+            disk: c(203, 75, 22), gpu: c(108, 113, 196), ane: c(211, 54, 130),
+            selected_bg: c(7, 54, 66), header_bg: c(0, 33, 43),
+        },
+        14u64 => Theme { // amoled
+            bg: c(0, 0, 0), fg: c(245, 245, 247), dim: c(142, 142, 147), border: c(28, 28, 30),
+            accent: c(10, 132, 255), ok: c(48, 209, 88), warn: c(255, 214, 10), crit: c(255, 69, 58),
+            cpu: c(10, 132, 255), mem: c(191, 90, 242), net_rx: c(100, 210, 255), net_tx: c(48, 209, 88),
+            disk: c(255, 159, 10), gpu: c(191, 90, 242), ane: c(255, 55, 95),
+            selected_bg: c(10, 37, 64), header_bg: c(0, 0, 0),
+        },
+        15u64 => Theme { // amoled-violet
+            bg: c(0, 0, 0), fg: c(243, 232, 255), dim: c(139, 122, 158), border: c(33, 26, 43),
+            accent: c(199, 125, 255), ok: c(126, 231, 135), warn: c(255, 214, 10), crit: c(255, 92, 138),
+            cpu: c(179, 136, 255), mem: c(255, 121, 198), net_rx: c(125, 211, 252), net_tx: c(126, 231, 135),
+            disk: c(240, 180, 41), gpu: c(199, 125, 255), ane: c(255, 121, 198),
+            selected_bg: c(42, 26, 58), header_bg: c(0, 0, 0),
+        },
+        16u64 => Theme { // amoled-ember
+            bg: c(0, 0, 0), fg: c(245, 237, 230), dim: c(154, 139, 128), border: c(42, 33, 28),
+            accent: c(255, 159, 10), ok: c(48, 209, 88), warn: c(255, 214, 10), crit: c(255, 69, 58),
+            cpu: c(255, 159, 10), mem: c(255, 107, 107), net_rx: c(100, 210, 255), net_tx: c(48, 209, 88),
+            disk: c(255, 179, 64), gpu: c(255, 107, 107), ane: c(255, 55, 95),
+            selected_bg: c(51, 26, 0), header_bg: c(0, 0, 0),
+        },
+        17u64 => Theme { // mono
+            bg: terminal.Color.Default, fg: terminal.Color.Default, dim: terminal.ansi(terminal.ANSI_BRIGHT_BLACK),
+            border: terminal.ansi(terminal.ANSI_BRIGHT_BLACK), accent: terminal.ansi(terminal.ANSI_WHITE),
+            ok: terminal.ansi(terminal.ANSI_GREEN), warn: terminal.ansi(terminal.ANSI_YELLOW),
+            crit: terminal.ansi(terminal.ANSI_RED), cpu: terminal.ansi(terminal.ANSI_WHITE),
+            mem: terminal.ansi(terminal.ANSI_BRIGHT_BLACK), net_rx: terminal.ansi(terminal.ANSI_CYAN),
+            net_tx: terminal.ansi(terminal.ANSI_GREEN), disk: terminal.ansi(terminal.ANSI_YELLOW),
+            gpu: terminal.ansi(terminal.ANSI_MAGENTA), ane: terminal.ansi(terminal.ANSI_BLUE),
+            selected_bg: terminal.ansi(terminal.ANSI_BRIGHT_BLACK), header_bg: terminal.Color.Default,
+        },
+        // Default: macOS Sonoma dark, SF system colors.
+        _ => Theme {
+            bg: c(28, 28, 30), fg: c(245, 245, 247), dim: c(142, 142, 147), border: c(58, 58, 60),
+            accent: c(10, 132, 255), ok: c(48, 209, 88), warn: c(255, 214, 10), crit: c(255, 69, 58),
+            cpu: c(10, 132, 255), mem: c(191, 90, 242), net_rx: c(100, 210, 255), net_tx: c(48, 209, 88),
+            disk: c(255, 159, 10), gpu: c(191, 90, 242), ane: c(255, 55, 95),
+            selected_bg: c(22, 50, 79), header_bg: c(20, 20, 22),
+        },
+    }
+}
+
+/// Blend two colors. Non-RGB colors fall back to the nearest endpoint.
+pub fn mix(a: terminal.Color, b: terminal.Color, t: f32) -> terminal.Color {
+    match (a, b) {
+        (terminal.Color.Rgb { r: r1, g: g1, b: b1 }, terminal.Color.Rgb { r: r2, g: g2, b: b2 }) => {
+            let tt: f32 = if t < 0.0 { 0.0 } else if t > 1.0 { 1.0 } else { t }
+            let r: f32 = r1.to_f32() + (r2.to_f32() - r1.to_f32()) * tt
+            let g: f32 = g1.to_f32() + (g2.to_f32() - g1.to_f32()) * tt
+            let bl: f32 = b1.to_f32() + (b2.to_f32() - b1.to_f32()) * tt
+            terminal.rgb((r + 0.5).to_u8(), (g + 0.5).to_u8(), (bl + 0.5).to_u8())
+        },
+        _ => if t < 0.5 { a } else { b },
+    }
+}
+
+pub fn lighten(color: terminal.Color, amount: f32) -> terminal.Color {
+    mix(color, terminal.rgb(255u8, 255u8, 255u8), amount)
+}
+
+/// Simulate opacity on a solid background: `alpha` is how much of the color
+/// remains (0.0 = background, 1.0 = the original color).
+pub fn fade(color: terminal.Color, bg: terminal.Color, alpha: f32) -> terminal.Color {
+    let a: f32 = if alpha < 0.0 { 0.0 } else if alpha > 1.0 { 1.0 } else { alpha }
+    mix(color, bg, 1.0 - a)
+}
+
+/// Soft elevated surface for cards and panels.
+pub fn panel_bg(theme: Theme) -> terminal.Color {
+    if theme.bg is terminal.Color.Default { terminal.Color.Default } else { lighten(theme.bg, 0.045) }
+}
+
+/// Zebra row background.
+pub fn row_alt(theme: Theme) -> terminal.Color {
+    if theme.bg is terminal.Color.Default { terminal.Color.Default } else { lighten(theme.bg, 0.022) }
+}
+
+/// Darker surface for charts, so grids and axes read as a real plot.
+pub fn graph_bg(theme: Theme) -> terminal.Color {
+    if theme.bg is terminal.Color.Default { terminal.Color.Default } else { mix(theme.bg, terminal.rgb(0u8, 0u8, 0u8), 0.45) }
+}
+
+/// Background for keycaps and controls.
+pub fn key_bg(theme: Theme) -> terminal.Color {
+    if theme.bg is terminal.Color.Default { terminal.ansi(terminal.ANSI_BRIGHT_BLACK) } else { lighten(theme.bg, 0.13) }
+}
+
+/// A very subtle tinted background for pills.
+pub fn tint(theme: Theme, color: terminal.Color) -> terminal.Color {
+    if theme.bg is terminal.Color.Default { terminal.Color.Default } else { mix(color, theme.bg, 0.82) }
+}
+
+pub fn wordmark_colors(theme: Theme) -> (terminal.Color, terminal.Color, terminal.Color) {
+    (theme.net_rx, theme.accent, theme.mem)
+}
+
+test "mixes rgb" {
+    let color: terminal.Color = mix(terminal.rgb(0u8, 0u8, 0u8), terminal.rgb(100u8, 200u8, 255u8), 0.5)
+    assert color == terminal.rgb(50u8, 100u8, 128u8)
+}
+
+test "chart backgrounds cycle" {
+    let panel: ChartBackground = ChartBackground.from_name("panel")
+    assert panel.label() == "panel"
+    assert panel.next().label() == "terminal"
+    assert panel.next().next().label() == "subtle"
+    assert panel.next().next().next().label() == "dark"
+    assert ChartBackground.from_name("reset") is .Terminal
+}
+
+test "amoled themes are true black" {
+    for i in 14u64..17u64 {
+        assert theme_by_index(i).bg == terminal.rgb(0u8, 0u8, 0u8)
+    }
+}
+
+test "themes have distinct accents" {
+    let sonoma: Theme = theme_by_index(0)
+    let sequoia: Theme = theme_by_index(1)
+    assert sonoma.accent != sequoia.accent
+    assert theme_index_by_name("unknown") == 0u64
+    assert theme_index_by_name("Tokyo-Night") == 4u64
+}

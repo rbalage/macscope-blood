@@ -1,0 +1,125 @@
+# macscope — Blood port
+
+**A macOS rendszerfigyelő, amit a terminálod megérdemel — [Blood](https://blood-lang.org) nyelven újraírva.**
+
+macmon-stílusú oszlopdiagramok macOS mélységgel: CPU, GPU és ANE fogyasztás, hőmérséklet-érzékelők,
+Docker, portok és logok — egyetlen gyors natív binárisban. **Nincs sudo. Nincs jelszó. Nincs helper.**
+
+Ez a repó az [rbalage/macscope](https://github.com/rbalage/macscope) (Rust + ratatui) Blood átirata.
+Az eredeti minden panelje, témája, billentyűkiosztása és gyűjtője itt van, Blood `pkg/tui`,
+`pkg/terminal` és `pkg/ui` könyvtárakra építve.
+
+## Miért macscope?
+
+- **Rootless fogyasztásmérés** — CPU / GPU / ANE watt, frekvenciák, ventilátorok és hőmérsékletek a
+  [macmon](https://github.com/vladkens/macmon) segítségével (IOReport + SMC + IOHID), egy hosszú életű
+  `macmon pipe` gyermekfolyamattal, így a UI sosem blokkol.
+- **Macmon-stílusú előzmény-oszlopok** — egy tömör oszlop mintánként, fix tengelyek, lágyított színek.
+- **Kilenc panel egy ablakban** — dashboard, processes, GPU/ANE, sensors, Docker, services, ports, logs, files.
+- **Rendes Mac kinézet** — Sonoma paletta, SF rendszerszínek, jelzőlámpás fejléc, szegmentált fülek,
+  keycap lábléc és tizennyolc téma.
+- **Billentyűzet-központú** — minden egy gombnyomásra. A `?` mutatja a teljes súgót.
+- **Kicsi és gyors** — egyetlen ~2,2 MB-os bináris, 1% alatti idle CPU és ~5 MB RSS.
+
+## Fordítás és futtatás
+
+Blood toolchain (`blood` a `PATH`-on) és macOS szükséges. Apple Silicon kell a fogyasztás/ventilátor
+adatokhoz; minden más Intel Macen is működik.
+
+```bash
+blood build --release -o macscope
+./macscope
+```
+
+Vagy közvetlenül forrásból, telepítés nélkül:
+
+```bash
+blood run
+```
+
+További belépési pontok:
+
+```bash
+./macscope --snapshot                 # egy 140x42-es képkocka sima szövegként, majd kilép
+./macscope --dump                     # egy JSON pillanatkép, majd kilép
+./macscope --tab gpu                  # adott fülön indul
+./macscope --theme tokyo-night        # téma felülírása
+./macscope -i 500                     # frissítési idő ms-ban
+./macscope -c ~/my-config.toml        # konfigfájl
+./macscope --init-config              # példa konfig írása és kilépés
+```
+
+Az első futás nem indít daemont és nem kér jelszót. A `?` mutatja a billentyűkiosztást.
+
+## Billentyűk
+
+| Gomb | Művelet |
+| --- | --- |
+| `1`–`9`, `Tab` / `Shift-Tab` | fülváltás |
+| `p` / `R` | szünet / azonnali frissítés |
+| `-` / `+` | lassabb / gyorsabb frissítés |
+| `T` | témaválasztó (18 paletta, élő előnézet) |
+| `B` | diagram háttér: panel / terminal / subtle / dark |
+| `?` | súgó |
+| `q` / `Ctrl-C` | kilépés |
+| `↑↓` / `j k`, `PgUp` `PgDn`, `Home` `End` | mozgás |
+| `Enter` | részletek (process, konténer, service, könyvtár) |
+| `s` / `o` | processes: rendezési oszlop / irány |
+| `/` vagy `f` | szűrés (processek, service-ek, portok, log predikátum) |
+| `x` | process szűrő törlése |
+| `K` | kijelölt process leállítása (`y` = SIGTERM, `x` = SIGKILL) |
+| `s` `t` `r` `d` | Docker: start / stop / restart / törlés |
+| `a` | services: Apple service-ek mutatása/rejtése |
+| `t` | ports: TCP / UDP / összes |
+| `space` `l` `c` | logs: szünet / szint / törlés |
+| `d` `r` `⌫` | files: útvonal prompt / újraszkennelés / szülőkönyvtár |
+
+## Konfiguráció
+
+`~/Library/Application Support/macscope/config.toml` (a `--init-config` írja meg):
+
+```toml
+refresh_ms = 1000
+theme = "sonoma"            # sonoma | sequoia | graphite | midnight | tokyo-night | catppuccin | gruvbox | nord | dracula | rose-pine | kanagawa | everforest | one-dark | solarized-dark | amoled | amoled-violet | amoled-ember | mono
+chart_bg = "panel"          # panel | terminal | subtle | dark
+hide_root_processes = false
+log_level = "error"         # error | default | info | debug
+log_predicate = ""          # pl. 'process == "WindowServer"'
+files_root = ""             # üres = $HOME
+```
+
+## Felépítés
+
+```
+src/
+  main.blood            CLI, snapshot/dump rendererek, a TUI ciklus
+  app.blood             app állapot, billentyűtérkép, kijelölés, modálok, input promptok
+  ui.blood              festő segédek, fejléc/fülek/lábléc, diagramok, méterek, overlay-ek
+  ui_tabs.blood         a kilenc fül festője
+  theme.blood           18 paletta + diagram hátterek
+  format.blood          bájt / ráta / időtartam / csonkítás
+  config.blood          TOML részhalmaz parser + példa konfig
+  mac/sys.blood         MacSys extern service (Mach, sysctl, loadavg, uptime)
+  mac/sys_shim.c        a MacSys mögötti C shim
+  procs/                process tábla (Darwin proc_pidinfo + sysctl)
+  collect/              sys, gpu, battery, power, docker, services, ports, logs, files, util
+  tui_tests.blood       headless UI tesztek a tui.TestApp harnessen
+```
+
+## Tesztek
+
+```bash
+blood check
+blood test
+```
+
+A tesztcsomag lefedi a formázást, a konfig parsert, a gyűjtők parsereit (macmon JSON, lsof, pmset,
+ioreg, du), a kijelölési logikát és minden fül és téma headless renderelését `tui.TestApp`-pel.
+
+## Köszönet
+
+- Eredeti Rust app: [rbalage/macscope](https://github.com/rbalage/macscope)
+- Rootless fogyasztás: [macmon](https://github.com/vladkens/macmon)
+- Nyelv és TUI toolkit: [Blood](https://blood-lang.org)
+
+MIT licenc.

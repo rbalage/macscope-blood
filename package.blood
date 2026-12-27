@@ -1,0 +1,15 @@
+/// `macscope`: a rootless, btop-style TUI system monitor for macOS, written in Blood.
+Package {
+    name: "macscope"
+    version: "0.4.0"
+    entry: "macscope.main"
+    deps: [
+        Dep { name: "terminal", source: .Blood, caps: [.Env], allow_ffi: true }
+        Dep { name: "tui", source: .Blood, caps: [.Env], allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood, caps: [] }
+    ]
+    ffi: Ffi {
+        symbols: ["macscope_*", "proc_listallpids", "proc_pidinfo", "proc_pidfdinfo", "proc_pidpath", "sysctl", "mach_timebase_info"]
+        macos: Link { c_sources: ["src/mac/sys_shim.c"] }
+    }
+}

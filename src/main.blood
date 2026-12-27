@@ -1,0 +1,278 @@
+/// macscope — a rootless, all-in-one macOS system monitor.
+///
+/// `macscope` opens a nine-tab TUI (dashboard, processes, GPU, sensors, docker,
+/// services, ports, logs, files) with 18 palettes, or prints one snapshot with
+/// `--snapshot` / `--dump`.
+namespace macscope
+
+pub const VERSION: str = "0.4.0"
+
+@derive(cli.Command)
+pub struct Cli {
+    @cli.Command(short: "c", value_name: "PATH", help: "Path to the config file (TOML).")
+    config: Option<str> = .None,
+    @cli.Command(short: "i", value_name: "MS", help: "Refresh interval in milliseconds (overrides config).")
+    interval: Option<u64> = .None,
+    @cli.Command(value_name: "TAB", help: "Start on a tab: dashboard, processes, gpu, sensors, docker, services, ports, logs, files.")
+    tab: Option<str> = .None,
+    @cli.Command(help: "Print one JSON snapshot and exit (no TUI).")
+    dump: bool = false,
+    @cli.Command(help: "Render one frame as plain text and exit (no TUI).")
+    snapshot: bool = false,
+    @cli.Command(value_name: "NAME", help: "Theme override (sonoma, sequoia, tokyo-night, ...).")
+    theme: Option<str> = .None,
+    @cli.Command(help: "Write an example config file (if missing) and exit.")
+    init_config: bool = false,
+}
+
+pub fn tui_config() -> tui.RunConfig {
+    tui.RunConfig { alt_screen: true, mouse: true, kitty: true, probes: true }
+}
+
+fn write_stdout(text: str) -> u8 needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out(text)?; 0u8 } catch { std.sys.IoError { .. } => 1u8 }
+}
+
+/// Samples every collector once (used by --snapshot and --dump).
+pub fn sample_all(mut app: App) needs { MacSys, procs.Procs, std.sys.Clock, std.sys.Fs, std.sys.Process } {
+    app.last_refresh_ns = 0u64
+    let _ = app.tick()
+    std.sys.Clock.sleep(std.time.millis(300i64))
+    app.last_refresh_ns = 0u64
+    let _ = app.tick()
+    app.gpu = gpu_sample()
+    app.battery = battery_sample()
+    let pr: PowerResult = power_sample(100u64)
+    app.power = pr.sample
+    app.power_status = pr.status.clone()
+    app.power_error = !pr.ok
+    app.docker = docker_sample()
+    app.services = services_sample()
+    app.ports = ports_sample()
+    app.push_histories()
+}
+
+/// Renders one 140x42 frame and returns it as plain text.
+pub fn render_snapshot(app: App) -> str needs { std.sys.Clock, std.sys.Env } {
+    let caps: terminal.Caps = terminal.caps_from_env()
+    let rt: tui.Runtime<u8> = tui.Runtime.new<u8>(140u16, 42u16, ui.tokens.Theme.Dark, caps, tui.RunConfig {})
+    let _ = rt.render_with_canvas(0u64, |mut v| {
+        v.col(.fill()) { v =>
+            v.canvas("macscope")
+        }
+    }, |_d: tui.engine.Decl, _l: tui.engine.Laid, mut g: terminal.Grid| -> () {
+        paint(mut g, app)
+    })
+    rt.capture_text()
+}
+
+@derive(std.Json)
+pub struct DumpConfig {
+    pub refresh_ms: u64 = 0u64,
+    pub theme: str = "",
+    pub chart_bg: str = "",
+    pub log_level: str = "",
+    pub log_predicate: str = "",
+    pub files_root: str = "",
+}
+
+@derive(std.Json)
+pub struct DumpServices {
+    pub brew: Vec<BrewService> = [],
+    pub launchd_total: u64 = 0u64,
+    pub launchd_sample: Vec<LaunchdService> = [],
+    pub launchd_error: Option<str> = .None,
+    pub brew_error: Option<str> = .None,
+}
+
+@derive(std.Json)
+pub struct DumpPorts {
+    pub error: Option<str> = .None,
+    pub count: u64 = 0u64,
+    pub rows: Vec<PortRow> = [],
+}
+
+@derive(std.Json)
+pub struct DumpPayload {
+    pub version: str = "",
+    pub config: DumpConfig = DumpConfig {},
+    pub system: SystemData = SystemData {},
+    pub gpu: GpuData = GpuData {},
+    pub battery: BatteryData = BatteryData {},
+    pub power: Option<PowerSample> = .None,
+    pub docker: DockerData = DockerData {},
+    pub services: DumpServices = DumpServices {},
+    pub ports: DumpPorts = DumpPorts {},
+}
+
+pub fn dump_payload(app: App) -> DumpPayload {
+    let sample: Vec<LaunchdService> = []
+    let n: u64 = if app.services.launchd.len() < 40u64 { app.services.launchd.len() } else { 40u64 }
+    for i in 0..n { sample.push(app.services.launchd[i].clone()) }
+    let rows: Vec<PortRow> = []
+    let pn: u64 = if app.ports.rows.len() < 200u64 { app.ports.rows.len() } else { 200u64 }
+    for i in 0..pn { rows.push(app.ports.rows[i].clone()) }
+    DumpPayload {
+        version: VERSION.clone(),
+        config: DumpConfig {
+            refresh_ms: app.refresh_ms, theme: theme_name(app.theme_idx), chart_bg: app.chart_bg.label(),
+            log_level: app.logs.level.as_str(), log_predicate: app.logs.predicate.clone(), files_root: app.files.root.clone(),
+        },
+        system: app.sys.clone(), gpu: app.gpu.clone(), battery: app.battery.clone(), power: app.power.clone(),
+        docker: app.docker.clone(),
+        services: DumpServices {
+            brew: app.services.brew.clone(), launchd_total: app.services.launchd.len(), launchd_sample: sample,
+            launchd_error: app.services.launchd_error.clone(), brew_error: app.services.brew_error.clone(),
+        },
+        ports: DumpPorts { error: app.ports.error.clone(), count: app.ports.rows.len(), rows },
+    }
+}
+
+pub fn render_dump(app: App) -> str {
+    let raw: str = std.json.encode(dump_payload(app))
+    std.json.format_pretty(raw.clone()) ?? raw
+}
+
+/// The interactive session.
+pub fn run_tui(mut app: App) -> u8 needs { MacSys, procs.Procs, std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, terminal.HostSys, std.os.Libc, std.os.ExitCleanup } {
+    let cfg: tui.RunConfig = tui_config()
+    let host: terminal.Host = tui.open_host(cfg)
+    if !host.is_tty() {
+        let _ = terminal.Host.close(move host)
+        std.sys.Stdio.eprintln("macscope: the interactive view needs a terminal; try --snapshot or --dump")
+        return 2u8
+    }
+    let ws: terminal.Winsize = host.size()
+    let caps: terminal.Caps = terminal.caps_from_env()
+    let rt: tui.Runtime<u8> = tui.Runtime.new<u8>(ws.ws_col, ws.ws_row, ui.tokens.Theme.Dark, caps, cfg)
+    rt.note_host_size(ws)
+    let buf: [u8; 256] = [0u8; 256]
+    let events: Vec<terminal.Event> = Vec.with_capacity<terminal.Event>(32)
+    let stream: Option<LogStream> = .None
+    let pstream: Option<PowerStream> = .None
+    let dirty: bool = true
+    app.logs.want_restart = true
+    pstream = power_stream_start(move pstream)
+    loop {
+        if !host.is_tty() { break }
+        if !app.running { break }
+        if app.logs.want_restart {
+            app.logs.want_restart = false
+            app.logs.generation += 1u64
+            stream = stream_restart(move stream, app.logs.level, app.logs.predicate.clone(), app.logs.generation)
+            app.logs.status = "streaming ${app.logs.level.label()}".clone()
+            dirty = true
+        }
+        stream_poll(mut stream, mut app.logs.lines)
+        power_stream_poll(mut pstream)
+        match power_stream_latest(pstream) {
+            .Some(p) => {
+                app.power = .Some(p)
+                app.power_status = power_stream_status(pstream)
+                app.power_error = false
+            },
+            .None => {
+                app.power_status = power_stream_status(pstream)
+                app.power_error = true
+            },
+        }
+        if app.tick() { dirty = true }
+        if app.refresh_slow() { dirty = true }
+        if dirty {
+            let _ = render_tui(mut rt, app, host.now())
+            if !rt.flush(mut host) { break }
+            dirty = false
+        }
+        let now: u64 = host.now()
+        let next_tick: u64 = app.last_refresh_ns + app.refresh_ms * 1_000_000u64
+        let kd: u64 = rt.keys.deadline
+        let wait: u64 = if kd != 0u64 && kd < next_tick { kd } else { next_tick }
+        let wait: u64 = if stream_running(stream) && wait > now + 250_000_000u64 { now + 250_000_000u64 } else { wait }
+        host.sync_input_deadline(kd)
+        let got: i64 = host.read(wait, mut buf)
+        if got < 0i64 { break }
+        let is_report: bool = got > 0i64 && host.last_read_was_report()
+        let slice: [u8] = if got > 0i64 { buf[0..got.to_u64()] } else { [] }
+        events.clear()
+        rt.step_host_bytes(slice, is_report, host.now(), mut events)
+        for i in 0..events.len() {
+            match events[i] {
+                terminal.Event.Key { code, mods, .. } => {
+                    app.handle_key(code, mods)
+                    dirty = true
+                },
+                terminal.Event.Resize { .. } => { dirty = true },
+                _ => (),
+            }
+        }
+    }
+    stream_close(move stream)
+    power_stream_close(move pstream)
+    terminal.Host.close(move host).to_u8()
+}
+
+pub fn render_tui(mut rt: tui.Runtime<u8>, app: App, now_ns: u64) -> u64 needs { std.sys.Clock } {
+    rt.render_with_canvas(now_ns, |mut v| {
+        v.col(.fill()) { v =>
+            v.canvas("macscope")
+        }
+    }, |_d: tui.engine.Decl, _l: tui.engine.Laid, mut g: terminal.Grid| -> () {
+        paint(mut g, app)
+    })
+}
+
+pub fn exec_words(words: Vec<str>) -> u8 needs { MacSys, procs.Procs, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process, terminal.HostSys, std.os.Libc, std.os.ExitCleanup } {
+    let c: Cli = try { cli.parse_versioned<Cli>("macscope", VERSION, words)? } catch {
+        u => return match u.kind {
+            .Version | .Help { .. } | .Completion { .. } => write_stdout(u.message),
+            .Error { .. } => { let code = u.code; std.sys.Stdio.eprintln(cli.show(move u)); code },
+        },
+    }
+    if c.init_config {
+        let path: str = try { ensure_example()? } catch { std.sys.IoError { .. } => { std.sys.Stdio.eprintln("macscope: could not write the config file"); return 1u8 } }
+        return write_stdout("macscope: config ready at ${path}\n")
+    }
+    let cfg_path: str = c.config ?? "".clone()
+    let cfg: Config = load(cfg_path)
+    let cfg: Config = Config {
+        refresh_ms: c.interval ?? cfg.refresh_ms,
+        theme: c.theme ?? cfg.theme.clone(),
+        chart_bg: cfg.chart_bg.clone(),
+        hide_root_processes: cfg.hide_root_processes,
+        log_level: cfg.log_level.clone(),
+        log_predicate: cfg.log_predicate.clone(),
+        files_root: cfg.files_root.clone(),
+    }
+    let app: App = App.new(cfg)
+    let app: App = match c.tab {
+        .Some(name) => match Tab.from_name(name) {
+            .Some(t) => { app.set_tab(t); app },
+            .None => { std.sys.Stdio.eprintln("macscope: unknown tab \"${name}\"; try dashboard, processes, gpu, sensors, docker, services, ports, logs, files"); return 2u8 },
+        },
+        .None => app,
+    }
+    if c.dump || c.snapshot {
+        sample_all(mut app)
+        if c.dump { return write_stdout("${render_dump(app)}\n") }
+        return write_stdout("${render_snapshot(app)}\n")
+    }
+    run_tui(mut app)
+}
+
+pub fn main() -> u8 {
+    provide {
+        MacSys, procs.SystemProcs, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Clock.Live, std.sys.SystemEnv,
+        std.sys.SystemStdio, terminal.HostSys, std.os.Libc, std.os.ExitCleanup,
+    } {
+        std.sys.Process.ignore_sigpipe()
+        let words: Vec<str> = std.os.args()
+        exec_words(words)
+    }
+}
+
+test "cli parses flags" {
+    let c: Cli = cli.parse_versioned<Cli>("macscope", VERSION, ["--dump".clone(), "--tab".clone(), "gpu".clone(), "-i".clone(), "500".clone()]) ?? Cli {}
+    assert c.dump
+    assert c.tab is .Some("gpu")
+    assert c.interval is .Some(500u64)
+}

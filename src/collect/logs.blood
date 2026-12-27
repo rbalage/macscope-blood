@@ -1,0 +1,213 @@
+/// The live system log: a `log stream --style compact` child process polled
+/// non-blockingly from the UI loop, with level detection per line.
+namespace macscope
+
+@derive(Copy, std.Eq)
+pub enum LogLevel { Error, Default, Info, Debug }
+
+pub fn LogLevel.as_str(l: LogLevel) -> str {
+    match l { .Error => "error", .Default => "default", .Info => "info", .Debug => "debug" }
+}
+
+pub fn LogLevel.label(l: LogLevel) -> str {
+    match l { .Error => "ERROR", .Default => "DEFAULT", .Info => "INFO", .Debug => "DEBUG" }
+}
+
+pub fn LogLevel.next(l: LogLevel) -> LogLevel {
+    match l { .Error => .Default, .Default => .Info, .Info => .Debug, .Debug => .Error }
+}
+
+pub fn LogLevel.from_name(name: str) -> LogLevel {
+    let n: str = std.text.ascii_lower_str(name)
+    if n == "default" { .Default } else if n == "info" { .Info } else if n == "debug" { .Debug } else { .Error }
+}
+
+pub struct LogLine {
+    pub level: str = "",
+    pub text: str = "",
+}
+
+pub struct LogStream {
+    pub child: Option<std.sys.IoChild> = .None,
+    pub buf: std.bytes.Bytes = std.bytes.Bytes.new(),
+    pub generation: u64 = 0u64,
+    pub status: str = "",
+    pub running: bool = false,
+}
+
+/// Starts `log stream` in its own process group.
+pub fn LogStream.start(level: LogLevel, predicate: str, generation: u64) -> LogStream needs { std.sys.Process } {
+    let args: Vec<str> = ["stream", "--style", "compact", "--level", level.as_str()]
+    if !predicate.trim().is_empty() {
+        args.push("--predicate")
+        args.push(predicate.trim().clone())
+    }
+    let cmd: std.sys.Command = std.sys.Command {
+        program: "/usr/bin/log", args, cwd: "/", stdout: .Capture, stderr: .Capture, timeout_ns: 0u64,
+    }
+    let child: std.sys.IoChild = try { std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())? } catch {
+        std.sys.IoError { .. } => return LogStream { status: "log stream failed to start", generation, running: false },
+    }
+    LogStream {
+        child: .Some(child), buf: std.bytes.Bytes.new(), generation,
+        status: "running, waiting for messages...", running: true,
+    }
+}
+
+/// Stops the child (if any) and consumes the stream.
+pub fn LogStream.stop(move s: LogStream) needs { std.sys.Process } {
+    match move s.child {
+        .Some(c) => c.abort(),
+        .None => (),
+    }
+}
+
+/// Drains whatever the child has written, appending complete lines to `lines`.
+pub fn LogStream.poll(mut s: LogStream, mut lines: Vec<LogLine>) needs { std.sys.Process } {
+    if !s.running { return }
+    let child: Option<std.sys.IoChild> = std.mem.take(mut s.child)
+    let .Some(c) = child else { s.running = false; return }
+    let chunk: std.bytes.Bytes = std.bytes.Bytes.with_capacity(16384)
+    let n: u64 = try { c.read_stdout_within(mut chunk, 0u64)? } catch { std.sys.IoError { .. } => 0u64 }
+    if n > 0u64 { s.buf.push_bytes(chunk.view_of()) }
+    let old: Option<std.sys.IoChild> = std.mem.replace(mut s.child, .Some(c))
+    match move old {
+        .Some(o) => o.abort(),
+        .None => (),
+    }
+    // Split complete lines out of the buffer.
+    let data: [u8] = s.buf.view_of()
+    let start: u64 = 0u64
+    let i: u64 = 0u64
+    while i < data.len() {
+        if data[i] == '\n' {
+            if i > start {
+                let raw: str = std.text.from_utf8_lossy(data[start..i])
+                let line: str = raw.trim_end().clone()
+                if !line.is_empty() && !line.starts_with("Timestamp") {
+                    lines.push(LogLine { level: detect_level(line.clone()), text: clip_line(line, 4096u64) })
+                }
+            }
+            start = i + 1u64
+        }
+        i += 1u64
+    }
+    if start > 0u64 {
+        let rest: std.bytes.Bytes = std.bytes.Bytes.with_capacity(data.len() - start)
+        rest.push_bytes(data[start..])
+        s.buf = rest
+    }
+}
+
+/// Cuts a line to `max` characters.
+pub fn clip_line(line: str, max: u64) -> str {
+    if std.text.char_count(line) <= max { return line.clone() }
+    let out: str = ""
+    let n: u64 = 0u64
+    for c in line.chars() {
+        if n >= max { break }
+        out.push_char(c)
+        n += 1u64
+    }
+    out
+}
+
+/// The `n`-th (0-based) whitespace-separated token of `s`, without allocating.
+pub fn nth_token(s: str, n: u64) -> str {
+    let i: u64 = 0u64
+    let count: u64 = 0u64
+    while i < s.len() {
+        while i < s.len() && (s.byte(i) == ' ' || s.byte(i) == '\t') { i += 1u64 }
+        let start: u64 = i
+        while i < s.len() && s.byte(i) != ' ' && s.byte(i) != '\t' { i += 1u64 }
+        if i > start {
+            if count == n { return s[start..i].clone() }
+            count += 1u64
+        }
+    }
+    "".clone()
+}
+
+/// `log stream --style compact` abbreviates the message type: Df/Er/Fa/In/Db.
+pub fn detect_level(line: str) -> str {
+    let token: str = nth_token(line.clone(), 2u64)
+    if token == "Er" { return "ERROR".clone() }
+    if token == "Fa" { return "FAULT".clone() }
+    if token == "Db" { return "DEBUG".clone() }
+    if token == "In" { return "INFO".clone() }
+    if token == "Df" { return "DEFAULT".clone() }
+    if token == "A" { return "INFO".clone() }
+    if line.contains(" Error ") { "ERROR".clone() }
+    else if line.contains(" Fault ") { "FAULT".clone() }
+    else if line.contains(" Debug ") { "DEBUG".clone() }
+    else if line.contains(" Info ") { "INFO".clone() }
+    else if line.contains(" Default ") { "DEFAULT".clone() }
+    else { "LOG".clone() }
+}
+
+test "levels cycle" {
+    assert LogLevel.Error.next() is .Default
+    assert LogLevel.Debug.next() is .Error
+    assert LogLevel.from_name("info") is .Info
+    assert LogLevel.from_name("nope") is .Error
+}
+
+test "detects levels" {
+    assert detect_level("2026-12-02 10:00:00.000000+0100 0x1 Default 0x0 1 0x0 kernel[0]: hi") == "DEFAULT"
+    assert detect_level("2026-12-02 10:00:00.000000+0100 0x1 Error 0x0 1 0x0 app[2]: boom") == "ERROR"
+    assert detect_level("2026-12-02 19:34:16.739 Df kernel[0:a33e] (CoreAnalyticsFamily) hi") == "DEFAULT"
+    assert detect_level("2026-12-02 19:34:16.739 Er app[42] boom") == "ERROR"
+    assert detect_level("just a continuation line") == "LOG"
+}
+
+test "clips long lines" {
+    let long: str = "abcdefghij"
+    assert clip_line(long, 4u64) == "abcd"
+    assert clip_line(long, 20u64) == "abcdefghij"
+}
+
+// ── stream ownership helpers (the stream is linear; the UI loop owns it) ────────────────────
+
+/// Replaces the stream with a fresh one for `level`/`predicate`, stopping the old child.
+pub fn stream_restart(move stream: Option<LogStream>, level: LogLevel, predicate: str, generation: u64) -> Option<LogStream> needs { std.sys.Process } {
+    match move stream {
+        .Some(o) => o.stop(),
+        .None => (),
+    }
+    .Some(LogStream.start(level, predicate, generation))
+}
+
+/// Drains the stream into `lines` without giving up ownership.
+pub fn stream_poll(mut stream: Option<LogStream>, mut lines: Vec<LogLine>) needs { std.sys.Process } {
+    let cur: Option<LogStream> = std.mem.replace(mut stream, .None)
+    let .Some(s) = cur else { return }
+    s.poll(mut lines)
+    let old: Option<LogStream> = std.mem.replace(mut stream, .Some(s))
+    match move old {
+        .Some(o) => o.stop(),
+        .None => (),
+    }
+    // Keep the buffer bounded: the error stream can emit thousands of lines a second.
+    if lines.len() > 2000u64 {
+        let keep: Vec<LogLine> = Vec.with_capacity(1500u64)
+        for i in (lines.len() - 1500u64)..lines.len() {
+            let item: LogLine = lines[i].clone()
+            keep.push(item)
+        }
+        lines.clear()
+        for l in move keep { lines.push(l) }
+    }
+}
+
+/// Stops and drops the stream.
+pub fn stream_close(move stream: Option<LogStream>) needs { std.sys.Process } {
+    match move stream {
+        .Some(s) => s.stop(),
+        .None => (),
+    }
+}
+
+/// True when the stream holds a live child.
+pub fn stream_running(stream: Option<LogStream>) -> bool {
+    match stream { .Some(s) => s.running, .None => false }
+}

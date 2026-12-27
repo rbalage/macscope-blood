@@ -1,0 +1,814 @@
+/// The TUI painter: everything is drawn into a `terminal.Grid` (whole-cell
+/// layout, 24-bit colour), the same way `bpm` paints. `paint` is pure over the
+/// `App` state so the snapshot renderer and the tests can drive it headless.
+namespace macscope
+
+// ── style helpers ───────────────────────────────────────────────────────────────────────────
+
+/// The first present option of two.
+pub fn or_opt(a: Option<f64>, b: Option<f64>) -> Option<f64> {
+    match a { .Some(v) => .Some(v), .None => b }
+}
+
+pub fn st(fg: terminal.Color, bg: terminal.Color) -> terminal.Style {
+    terminal.Style { fg, bg, attr: terminal.ATTR_NONE }
+}
+
+pub fn stb(fg: terminal.Color, bg: terminal.Color) -> terminal.Style {
+    terminal.Style { fg, bg, attr: terminal.ATTR_BOLD }
+}
+
+pub fn stdim(fg: terminal.Color, bg: terminal.Color) -> terminal.Style {
+    terminal.Style { fg, bg, attr: terminal.ATTR_DIM }
+}
+
+pub fn put(mut g: terminal.Grid, x: u64, y: u64, w: u64, s: str, style: terminal.Style) -> u64 {
+    terminal.put_str_clipped(mut g, x, y, w, s, style)
+}
+
+pub fn put_fit(mut g: terminal.Grid, x: u64, y: u64, w: u64, s: str, style: terminal.Style) -> u64 {
+    terminal.put_str_fit(mut g, x, y, w, s, style, ui.tokens.Cut.Right)
+}
+
+/// Right-aligned text inside `x..x+w`.
+pub fn put_right(mut g: terminal.Grid, x: u64, y: u64, w: u64, s: str, style: terminal.Style) -> u64 {
+    let sw: u64 = s.str_width()
+    if sw >= w { return terminal.put_str_clipped(mut g, x, y, w, s, style) }
+    terminal.put_str_clipped(mut g, x + w - sw, y, sw, s, style)
+}
+
+/// Fills a rectangle with spaces in `style`.
+pub fn fill(mut g: terminal.Grid, x: u64, y: u64, w: u64, h: u64, style: terminal.Style) {
+    if w == 0u64 || h == 0u64 { return }
+    terminal.fill_rect(mut g, terminal.rect(x, y, w, h), std.text.Char(' '), style)
+}
+
+/// A rounded panel with a title on the left and an optional badge on the right
+/// of the top border. Returns the inner rectangle (x, y, w, h).
+pub fn panel(mut g: terminal.Grid, x: u64, y: u64, w: u64, h: u64, theme: Theme, title: str, badge: str) -> (u64, u64, u64, u64) {
+    if w < 4u64 || h < 3u64 { return (x, y, 0u64, 0u64) }
+    fill(mut g, x, y, w, h, st(theme.fg, panel_bg(theme)))
+    terminal.draw_box(mut g, terminal.rect(x, y, w, h), terminal.Border.Rounded, st(theme.border, panel_bg(theme)))
+    // Title on the top border: " title ".
+    let t: str = " ${truncate(title, w - 6u64)} "
+    let _ = terminal.put_str_clipped(mut g, x + 2u64, y, w - 4u64, t, stb(theme.accent, panel_bg(theme)))
+    if !badge.is_empty() {
+        let b: str = " ${truncate(badge, w - 8u64)} "
+        let bw: u64 = b.str_width()
+        if bw + 4u64 < w {
+            let _ = terminal.put_str_clipped(mut g, x + w - 2u64 - bw, y, bw, b, st(theme.dim, panel_bg(theme)))
+        }
+    }
+    (x + 1u64, y + 1u64, w - 2u64, h - 2u64)
+}
+
+/// A panel whose badge is styled (coloured rates, counts, …).
+pub fn panel_badge_styled(mut g: terminal.Grid, x: u64, y: u64, w: u64, h: u64, theme: Theme, title: str, badge: str, badge_fg: terminal.Color) -> (u64, u64, u64, u64) {
+    if w < 4u64 || h < 3u64 { return (x, y, 0u64, 0u64) }
+    fill(mut g, x, y, w, h, st(theme.fg, panel_bg(theme)))
+    terminal.draw_box(mut g, terminal.rect(x, y, w, h), terminal.Border.Rounded, st(theme.border, panel_bg(theme)))
+    let t: str = " ${truncate(title, w - 6u64)} "
+    let _ = terminal.put_str_clipped(mut g, x + 2u64, y, w - 4u64, t, stb(theme.accent, panel_bg(theme)))
+    if !badge.is_empty() {
+        let b: str = " ${truncate(badge, w - 8u64)} "
+        let bw: u64 = b.str_width()
+        if bw + 4u64 < w {
+            let _ = terminal.put_str_clipped(mut g, x + w - 2u64 - bw, y, bw, b, st(badge_fg, panel_bg(theme)))
+        }
+    }
+    (x + 1u64, y + 1u64, w - 2u64, h - 2u64)
+}
+
+/// A soft tinted pill: " text " with the tinted background.
+pub fn soft_pill(mut g: terminal.Grid, x: u64, y: u64, w: u64, theme: Theme, text: str, color: terminal.Color) -> u64 {
+    let s: str = " ${text} "
+    let sw: u64 = s.str_width()
+    if sw > w { return x }
+    terminal.put_str_clipped(mut g, x, y, sw, s, st(color, tint(theme, color)))
+    x + sw
+}
+
+pub fn status_pill(mut g: terminal.Grid, x: u64, y: u64, w: u64, theme: Theme, text: str, color: terminal.Color) -> u64 {
+    let s: str = " ${text} "
+    let sw: u64 = s.str_width()
+    if sw > w { return x }
+    terminal.put_str_clipped(mut g, x, y, sw, s, stb(theme.bg, color))
+    x + sw
+}
+
+pub fn keycap(mut g: terminal.Grid, x: u64, y: u64, w: u64, theme: Theme, key: str) -> u64 {
+    let s: str = " ${key} "
+    let sw: u64 = s.str_width()
+    if sw > w { return x }
+    terminal.put_str_clipped(mut g, x, y, sw, s, stb(theme.fg, key_bg(theme)))
+    x + sw
+}
+
+pub fn value_color(theme: Theme, percent: f64) -> terminal.Color {
+    if percent >= 85.0 { theme.crit } else if percent >= 60.0 { theme.warn } else { theme.ok }
+}
+
+pub fn usage_color(theme: Theme, percent: f64) -> terminal.Color {
+    if percent >= 90.0 { theme.crit } else if percent >= 75.0 { theme.warn } else { theme.accent }
+}
+
+pub fn temperature_color(theme: Theme, celsius: f32) -> terminal.Color {
+    if celsius >= 90.0 { theme.crit } else if celsius >= 75.0 { theme.warn } else { theme.ok }
+}
+
+// ── meters and bars ─────────────────────────────────────────────────────────────────────────
+
+/// One horizontal meter cell: the bottom seven eighths are the bar colour and
+/// the top eighth is a separator that fades from left to right across the fill.
+priv fn meter_bar(color: terminal.Color, index: u64, width: u64) -> terminal.Style {
+    let t: f32 = if width <= 1u64 { 0.0 } else { (index.to_f64() / (width - 1u64).to_f64()).to_f32() }
+    let dark: terminal.Color = mix(color, terminal.rgb(255u8, 255u8, 255u8), 0.16)
+    let separator: terminal.Color = mix(dark, color, t)
+    terminal.Style { fg: color, bg: separator, attr: terminal.ATTR_NONE }
+}
+
+/// Draws a gradient bar of `width` cells at (x, y); returns the next column.
+pub fn gradient_bar(mut g: terminal.Grid, x: u64, y: u64, width: u64, ratio: f64, start: terminal.Color, end: terminal.Color, theme: Theme) -> u64 {
+    let r: f64 = if ratio < 0.0 { 0.0 } else if ratio > 1.0 { 1.0 } else { ratio }
+    let w: u64 = if width < 1u64 { 1u64 } else { width }
+    let filled: u64 = (r * w.to_f64() + 0.5).to_u64()
+    let filled: u64 = if filled > w { w } else { filled }
+    for index in 0..filled {
+        let t: f32 = if w <= 1u64 { 0.0 } else { (index.to_f64() / (w - 1u64).to_f64()).to_f32() }
+        let color: terminal.Color = mix(start, end, t)
+        terminal.put_char(mut g, x + index, y, std.text.Char(0x2587u32), meter_bar(color, index, filled))
+    }
+    for index in filled..w {
+        terminal.put_char(mut g, x + index, y, std.text.Char(0x2591u32), st(theme.border, panel_bg(theme)))
+    }
+    x + w
+}
+
+/// A single-colour bar (temperatures, fans).
+pub fn solid_bar(mut g: terminal.Grid, x: u64, y: u64, width: u64, ratio: f64, color: terminal.Color, theme: Theme) -> u64 {
+    let r: f64 = if ratio < 0.0 { 0.0 } else if ratio > 1.0 { 1.0 } else { ratio }
+    let w: u64 = if width < 1u64 { 1u64 } else { width }
+    let filled: u64 = (r * w.to_f64() + 0.5).to_u64()
+    let filled: u64 = if filled > w { w } else { filled }
+    for index in 0..filled {
+        terminal.put_char(mut g, x + index, y, std.text.Char(0x2587u32), meter_bar(color, index, filled))
+    }
+    for index in filled..w {
+        terminal.put_char(mut g, x + index, y, std.text.Char(0x2591u32), st(theme.border, panel_bg(theme)))
+    }
+    x + w
+}
+
+/// A single-line stacked composition bar; the last segment absorbs rounding.
+pub fn stacked_bar(mut g: terminal.Grid, x: u64, y: u64, width: u64, values: [u64], colors: [terminal.Color], theme: Theme) -> u64 {
+    let w: u64 = if width < 1u64 { 1u64 } else { width }
+    let total: u64 = 0u64
+    for v in values { total += v }
+    if total == 0u64 {
+        fill(mut g, x, y, w, 1u64, st(theme.fg, panel_bg(theme)))
+        return x + w
+    }
+    let used: u64 = 0u64
+    let last: u64 = values.len() - 1u64
+    for i in 0..values.len() {
+        if values[i] == 0u64 { continue }
+        let cells: u64 = if i == last { w - used } else {
+            let c: u64 = ((values[i].to_f64() / total.to_f64()) * w.to_f64() + 0.5).to_u64()
+            if c > w - used { w - used } else { c }
+        }
+        if cells > 0u64 {
+            fill(mut g, x + used, y, cells, 1u64, st(colors[i], panel_bg(theme)))
+            used += cells
+        }
+    }
+    if used < w { fill(mut g, x + used, y, w - used, 1u64, st(theme.border, panel_bg(theme))) }
+    x + w
+}
+
+/// A labelled meter line: "Label    ▇▇▇▇▇▇░░░░   12.3%".
+pub fn gradient_meter(mut g: terminal.Grid, x: u64, y: u64, w: u64, theme: Theme, label: str, value: str, ratio: f64, start: terminal.Color, end: terminal.Color) -> u64 {
+    if w < 12u64 { return x }
+    let _ = terminal.put_str_clipped(mut g, x, y, 9u64, "${pad(label, 8u64)} ", st(theme.dim, panel_bg(theme)))
+    let bar_w: u64 = if w > 21u64 { w - 21u64 } else { 3u64 }
+    let _ = gradient_bar(mut g, x + 9u64, y, bar_w, ratio, start, end, theme)
+    let _ = terminal.put_str_clipped(mut g, x + 9u64 + bar_w + 1u64, y, 10u64, pad_left(value, 9u64), stb(theme.fg, panel_bg(theme)))
+    x + w
+}
+
+/// A key/value line: "Key         value".
+pub fn kv_line(mut g: terminal.Grid, x: u64, y: u64, w: u64, theme: Theme, key: str, value: str) -> u64 {
+    let _ = terminal.put_str_clipped(mut g, x, y, 13u64, "${pad(key, 12u64)} ", st(theme.dim, panel_bg(theme)))
+    let _ = terminal.put_str_clipped(mut g, x + 13u64, y, if w > 13u64 { w - 13u64 } else { 0u64 }, value, st(theme.fg, panel_bg(theme)))
+    x + w
+}
+
+// ── charts ──────────────────────────────────────────────────────────────────────────────────
+
+pub const BAR_CHARS: [u32; 8] = [0x2581u32, 0x2582u32, 0x2583u32, 0x2584u32, 0x2585u32, 0x2586u32, 0x2587u32, 0x2588u32]
+
+/// Height of `value` in eighths of a cell out of `levels`, rounded up.
+pub fn bar_level(value: u64, max: u64, levels: u64) -> u64 {
+    if value == 0u64 || levels == 0u64 { return 0u64 }
+    let m: u64 = if max == 0u64 { 1u64 } else { max }
+    // value * levels may overflow u64 for huge rates; scale in f64 instead.
+    let lvl: f64 = (value.to_f64() * levels.to_f64() / m.to_f64())
+    let lvl: u64 = (lvl + 0.999999).to_u64()
+    if lvl > levels { levels } else { lvl }
+}
+
+priv fn separator(color: terminal.Color, t: f32) -> terminal.Color {
+    let dark: terminal.Color = mix(color, terminal.rgb(255u8, 255u8, 255u8), 0.16)
+    mix(dark, color, t)
+}
+
+priv fn set_cell(mut g: terminal.Grid, x: u64, y: u64, glyph: u32, fg: terminal.Color, bg: terminal.Color) {
+    if x < g.cols && y < g.rows {
+        terminal.put_char(mut g, x, y, std.text.Char(glyph), terminal.Style { fg, bg, attr: terminal.ATTR_NONE })
+    }
+}
+
+/// Draws a bar growing up from the bottom of `top..top + height`.
+priv fn draw_up(mut g: terminal.Grid, x: u64, top: u64, height: u64, level: u64, color: terminal.Color, bg: terminal.Color) {
+    let mut_level: u64 = level
+    let filled_rows: u64 = (mut_level + 7u64) / 8u64
+    let bar_top: u64 = top + height.saturating_sub(filled_rows)
+    let partial: bool = (mut_level % 8u64) != 0u64
+    let first_full: u64 = bar_top + (if partial { 1u64 } else { 0u64 })
+    let baseline: u64 = top + height - 1u64
+    let mut_y: u64 = top + height
+    while mut_y > top {
+        mut_y -= 1u64
+        if mut_level == 0u64 { break }
+        let eighths: u64 = if mut_level < 8u64 { mut_level } else { 8u64 }
+        if eighths == 8u64 {
+            let t: f32 = if baseline <= first_full { 0.0 } else { ((mut_y.saturating_sub(first_full)).to_f64() / (baseline - first_full).to_f64()).to_f32() }
+            set_cell(mut g, x, mut_y, 0x2589u32, color, separator(color, t))
+        } else {
+            set_cell(mut g, x, mut_y, BAR_CHARS[eighths - 1u64], color, bg)
+        }
+        mut_level -= eighths
+    }
+}
+
+/// Draws a bar hanging down from the top of `top..top + height`.
+priv fn draw_down(mut g: terminal.Grid, x: u64, top: u64, height: u64, level: u64, color: terminal.Color, bg: terminal.Color) {
+    let filled_rows: u64 = (level + 7u64) / 8u64
+    let partial: bool = (level % 8u64) != 0u64
+    let last_full: u64 = top + filled_rows.saturating_sub(1u64 + (if partial { 1u64 } else { 0u64 }))
+    let remaining: u64 = level
+    let y: u64 = top
+    while y < top + height {
+        if remaining == 0u64 { break }
+        let eighths: u64 = if remaining < 8u64 { remaining } else { 8u64 }
+        if eighths == 8u64 {
+            let t: f32 = if last_full <= top { 0.0 } else { ((y - top).to_f64() / (last_full - top).to_f64()).to_f32() }
+            set_cell(mut g, x, y, 0x2589u32, color, separator(color, t))
+        } else {
+            let glyph: u32 = if eighths <= 2u64 { 0x2594u32 } else if eighths <= 6u64 { 0x2580u32 } else { 0x2588u32 }
+            set_cell(mut g, x, y, glyph, color, bg)
+        }
+        remaining -= eighths
+        y += 1u64
+    }
+}
+
+/// A solid block bar graph: one bar per sample, right-aligned, newest on the right.
+pub fn bar_graph(mut g: terminal.Grid, x: u64, y: u64, w: u64, h: u64, data: [u64], max: u64, low: terminal.Color, high: terminal.Color, bg: terminal.Color) {
+    if w == 0u64 || h == 0u64 || data.len() == 0u64 { return }
+    let m: u64 = if max == 0u64 { 1u64 } else { max }
+    let levels: u64 = h * 8u64
+    let take: u64 = if data.len() < w { data.len() } else { w }
+    let start: u64 = w - take
+    for col in start..w {
+        let value: u64 = data[data.len() - take + (col - start)]
+        let level: u64 = bar_level(value, m, levels)
+        if level == 0u64 { continue }
+        let ratio: f32 = (value.to_f64() / m.to_f64()).to_f32()
+        let base: terminal.Color = mix(low, high, 0.10 + ratio * 0.30)
+        let color: terminal.Color = fade(base, bg, 0.64)
+        draw_up(mut g, x + col, y, h, level, color, bg)
+    }
+}
+
+/// Mirrored bar graph: the first series above the middle, the second below.
+pub fn dual_bar_graph(mut g: terminal.Grid, x: u64, y: u64, w: u64, h: u64, upper: [u64], lower: [u64], max: u64, upper_color: terminal.Color, lower_color: terminal.Color, bg: terminal.Color) {
+    if w == 0u64 || h < 2u64 { return }
+    let m: u64 = if max == 0u64 { 1u64 } else { max }
+    let upper_h: u64 = h / 2u64
+    let lower_h: u64 = h - upper_h
+    let upper_levels: u64 = upper_h * 8u64
+    let lower_levels: u64 = lower_h * 8u64
+    for col in 0..w {
+        let uv: u64 = sample_at(upper, col, w)
+        let ul: u64 = bar_level(uv, m, upper_levels)
+        if ul > 0u64 {
+            let ratio: f32 = (uv.to_f64() / m.to_f64()).to_f32()
+            let base: terminal.Color = mix(upper_color, lighten(upper_color, 0.35), ratio * 0.5)
+            let color: terminal.Color = fade(base, bg, 0.64)
+            draw_up(mut g, x + col, y, upper_h, ul, color, bg)
+        }
+        let lv: u64 = sample_at(lower, col, w)
+        let ll: u64 = bar_level(lv, m, lower_levels)
+        if ll > 0u64 {
+            let ratio: f32 = (lv.to_f64() / m.to_f64()).to_f32()
+            let base: terminal.Color = mix(lower_color, lighten(lower_color, 0.35), ratio * 0.5)
+            let color: terminal.Color = fade(base, bg, 0.64)
+            draw_down(mut g, x + col, y + upper_h, lower_h, ll, color, bg)
+        }
+    }
+}
+
+priv fn sample_at(data: [u64], col: u64, width: u64) -> u64 {
+    let take: u64 = if data.len() < width { data.len() } else { width }
+    let start: u64 = width - take
+    if col < start || take == 0u64 { return 0u64 }
+    data[data.len() - take + (col - start)]
+}
+
+/// A compact one-line bar sparkline using block glyphs.
+pub fn mini_bars(mut g: terminal.Grid, x: u64, y: u64, w: u64, data: [u64], max: u64, low: terminal.Color, high: terminal.Color, bg: terminal.Color) {
+    if w == 0u64 || data.len() == 0u64 { return }
+    let m: f64 = if max == 0u64 { 1.0 } else { max.to_f64() }
+    let take: u64 = if data.len() < w { data.len() } else { w }
+    let start: u64 = w - take
+    for col in 0..w {
+        if col < start || take == 0u64 { continue }
+        let value: f64 = data[data.len() - take + (col - start)].to_f64()
+        let ratio: f64 = if value / m > 1.0 { 1.0 } else { value / m }
+        let level: u64 = ((ratio * 8.0).to_u64() + (if ratio > 0.0 && (ratio * 8.0) - (ratio * 8.0).to_u64().to_f64() > 0.0 { 1u64 } else { 0u64 }))
+        let level: u64 = if level < 1u64 { 1u64 } else if level > 8u64 { 8u64 } else { level }
+        let color: terminal.Color = mix(low, high, ratio.to_f32())
+        let fg: terminal.Color = if ratio == 0.0 { low } else { color }
+        terminal.put_char(mut g, x + col, y, std.text.Char(BAR_CHARS[level - 1u64]), st(fg, bg))
+    }
+}
+
+/// A clean btop-style chart surface: clears the area, draws a left axis with
+/// top/middle/bottom labels and ticks at 25/50/75, and returns the plot rect.
+pub fn chart_surface(mut g: terminal.Grid, x: u64, y: u64, w: u64, h: u64, theme: Theme, bg: terminal.Color, top: str, middle: str, bottom: str) -> (u64, u64, u64, u64) {
+    if w == 0u64 || h == 0u64 { return (x, y, 0u64, 0u64) }
+    fill(mut g, x, y, w, h, st(theme.fg, bg))
+    if h < 4u64 || w < 14u64 { return (x, y, w, h) }
+    let show_axis: bool = h >= 5u64 && w >= 24u64
+    let axis_w: u64 = if show_axis {
+        let a: u64 = top.str_width()
+        let b: u64 = middle.str_width()
+        let c: u64 = bottom.str_width()
+        let m: u64 = if a > b { a } else { b }
+        let m: u64 = if m > c { m } else { c }
+        if m > 10u64 { 10u64 } else { m }
+    } else { 0u64 }
+    let gap: u64 = if show_axis { 1u64 } else { 0u64 }
+    let plot_x: u64 = x + axis_w + gap
+    let plot_w: u64 = w.saturating_sub(axis_w + gap)
+    if plot_w < 8u64 { return (x, y, w, h) }
+    if show_axis {
+        let axis_x: u64 = plot_x - 1u64
+        for row in y..y + h {
+            terminal.put_char(mut g, axis_x, row, std.text.Char(0x2502u32), st(theme.border, bg))
+        }
+        let ticks: [f32; 3] = [0.25, 0.5, 0.75]
+        for i in 0..3u64 {
+            let row: u64 = y + ((h - 1u64).to_f64() * ticks[i].to_f64() + 0.5).to_u64()
+            let c: terminal.Color = if i == 1u64 { theme.dim } else { theme.border }
+            terminal.put_char(mut g, axis_x, row, std.text.Char(0x2524u32), st(c, bg))
+        }
+        let _ = terminal.put_str_clipped(mut g, x, y, axis_w, pad_left(top, axis_w), st(theme.dim, bg))
+        if h >= 7u64 {
+            let _ = terminal.put_str_clipped(mut g, x, y + h / 2u64, axis_w, pad_left(middle, axis_w), st(theme.dim, bg))
+        }
+        let _ = terminal.put_str_clipped(mut g, x, y + h - 1u64, axis_w, pad_left(bottom, axis_w), st(theme.dim, bg))
+    }
+    (plot_x, y, plot_w, h)
+}
+
+// ── header / tabs / footer ──────────────────────────────────────────────────────────────────
+
+/// A gradient wordmark: the three wordmark colours blended across the letters.
+pub fn gradient_word(mut g: terminal.Grid, x: u64, y: u64, theme: Theme, text: str) -> u64 {
+    let (c0, c1, c2): (terminal.Color, terminal.Color, terminal.Color) = wordmark_colors(theme)
+    let n: u64 = std.text.char_count(text)
+    let last: u64 = if n > 1u64 { n - 1u64 } else { 1u64 }
+    let mut_x: u64 = x
+    let i: u64 = 0u64
+    for ch in text.chars() {
+        let t: f32 = (i.to_f64() / last.to_f64()).to_f32()
+        let color: terminal.Color = if t < 0.5 { mix(c0, c1, t * 2.0) } else { mix(c1, c2, (t - 0.5) * 2.0) }
+        terminal.put_char(mut g, mut_x, y, ch, stb(color, theme.header_bg))
+        mut_x += 1u64
+        i += 1u64
+    }
+    mut_x
+}
+
+pub fn paint_header(mut g: terminal.Grid, app: App, theme: Theme, w: u64) needs { std.sys.Clock } {
+    fill(mut g, 0u64, 0u64, w, 2u64, st(theme.fg, theme.header_bg))
+    let host: HostInfo = app.sys.host
+    let mut_x: u64 = 0u64
+    if w >= 104u64 {
+        let _ = terminal.put_str_clipped(mut g, mut_x, 0u64, 2u64, "●", st(theme.crit, theme.header_bg))
+        mut_x += 2u64
+        let _ = terminal.put_str_clipped(mut g, mut_x, 0u64, 2u64, "●", st(theme.warn, theme.header_bg))
+        mut_x += 2u64
+        let _ = terminal.put_str_clipped(mut g, mut_x, 0u64, 2u64, "●", st(theme.ok, theme.header_bg))
+        mut_x += 3u64
+    }
+    let _ = terminal.put_str_clipped(mut g, mut_x, 0u64, 2u64, "◆ ", st(theme.accent, theme.header_bg))
+    mut_x += 2u64
+    mut_x = gradient_word(mut g, mut_x, 0u64, theme, "macscope")
+    let ver: str = " v0.4.0 "
+    let _ = terminal.put_str_clipped(mut g, mut_x, 0u64, ver.str_width(), ver, st(theme.dim, key_bg(theme)))
+    mut_x += ver.str_width() + 2u64
+    let _ = terminal.put_str_clipped(mut g, mut_x, 0u64, w.saturating_sub(mut_x), host.hostname.clone(), stb(theme.fg, theme.header_bg))
+    mut_x += host.hostname.str_width()
+    if w >= 96u64 {
+        let _ = terminal.put_str_clipped(mut g, mut_x, 0u64, 5u64, "  │  ", st(theme.border, theme.header_bg))
+        mut_x += 5u64
+        let _ = soft_pill(mut g, mut_x, 0u64, w.saturating_sub(mut_x), theme, "${host.os} ${host.arch}", theme.dim)
+    }
+
+    // Second line: LIVE, uptime, load, cores, battery, power, paused, rootless.
+    let mut_x2: u64 = 0u64
+    let pulse: bool = (std.sys.Clock.now() / 700_000_000u64) % 2u64 == 0u64
+    let _ = terminal.put_str_clipped(mut g, mut_x2, 1u64, 1u64, "●", st(if pulse { theme.ok } else { theme.dim }, theme.header_bg))
+    mut_x2 += 1u64
+    let _ = terminal.put_str_clipped(mut g, mut_x2, 1u64, 6u64, " LIVE ", stb(theme.ok, theme.header_bg))
+    mut_x2 += 6u64
+    if w >= 96u64 {
+        mut_x2 = soft_pill(mut g, mut_x2, 1u64, w.saturating_sub(mut_x2), theme, "UP ${duration(host.uptime)}", theme.dim) + 1u64
+    }
+    let load_ratio: f64 = if host.logical_cores > 0u64 { host.load1 / host.logical_cores.to_f64() } else { 0.0 }
+    let load_color: terminal.Color = if load_ratio > 0.9 { theme.crit } else if load_ratio > 0.55 { theme.warn } else { theme.ok }
+    mut_x2 = soft_pill(mut g, mut_x2, 1u64, w.saturating_sub(mut_x2), theme, "LOAD ${fmt_fixed(host.load1, 2u64)}", load_color)
+    if w >= 96u64 {
+        mut_x2 += 1u64
+        mut_x2 = soft_pill(mut g, mut_x2, 1u64, w.saturating_sub(mut_x2), theme, "${host.logical_cores}C · ${host.p_cores}P+${host.e_cores}E", theme.accent)
+    }
+    if app.battery.present {
+        let battery_color: terminal.Color = if app.battery.percent <= 20u8 { theme.crit } else if app.battery.percent <= 40u8 { theme.warn } else { theme.ok }
+        mut_x2 += 1u64
+        mut_x2 = soft_pill(mut g, mut_x2, 1u64, w.saturating_sub(mut_x2), theme, "BAT ${app.battery.percent}%", battery_color)
+    }
+    let power_mw: Option<f64> = match app.power {
+        .Some(p) => or_opt(p.combined_power_mw, p.package_power_mw),
+        .None => .None,
+    }
+    match power_mw {
+        .Some(mw) => {
+            mut_x2 += 1u64
+            mut_x2 = soft_pill(mut g, mut_x2, 1u64, w.saturating_sub(mut_x2), theme, "PWR ${fmt_fixed(mw / 1000.0, 1u64)} W", theme.disk)
+        },
+        .None => if app.power_error {
+            mut_x2 += 1u64
+            mut_x2 = soft_pill(mut g, mut_x2, 1u64, w.saturating_sub(mut_x2), theme, "PWR N/A", theme.dim)
+        },
+    }
+    if app.paused {
+        mut_x2 += 1u64
+        mut_x2 = soft_pill(mut g, mut_x2, 1u64, w.saturating_sub(mut_x2), theme, "PAUSED", theme.warn)
+    }
+    if app.power is .Some(_) {
+        mut_x2 += 1u64
+        let _ = soft_pill(mut g, mut_x2, 1u64, w.saturating_sub(mut_x2), theme, "ROOTLESS", theme.ok)
+    }
+
+    // Right: clock and date.
+    let clock: str = clock_hms()
+    let date: str = clock_date()
+    let right_w: u64 = 26u64
+    if w > right_w + 30u64 {
+        let rx: u64 = w - right_w
+        let _ = put_right(mut g, rx, 0u64, right_w, clock, stb(theme.accent, theme.header_bg))
+        let sub: str = if w < 100u64 { date.clone() } else { "${date} · refresh ${refresh_interval(app.refresh_ms)}" }
+        let _ = put_right(mut g, rx, 1u64, right_w, sub, st(theme.dim, theme.header_bg))
+    }
+}
+
+/// "HH:MM:SS" in local time.
+pub fn clock_hms() -> str needs { std.sys.Clock } {
+    let secs: i64 = std.sys.Clock.wall().ns / 1_000_000_000i64
+    let offset: i64 = std.sys.Clock.zone_offset(std.sys.Clock.wall()) ?? 0i64
+    let local: i64 = secs + offset
+    let rem: i64 = local % 86_400i64
+    let hh: i64 = rem / 3_600i64
+    let mm: i64 = (rem % 3_600i64) / 60i64
+    let ss: i64 = rem % 60i64
+    "${pad2(hh)}:${pad2(mm)}:${pad2(ss)}"
+}
+
+/// "Mon 27 Dec" in local time.
+pub fn clock_date() -> str needs { std.sys.Clock } {
+    let secs: i64 = std.sys.Clock.wall().ns / 1_000_000_000i64
+    let offset: i64 = std.sys.Clock.zone_offset(std.sys.Clock.wall()) ?? 0i64
+    let local: i64 = secs + offset
+    let days: i64 = floor_div_i64(local, 86_400i64)
+    let (y, m, d): (i64, i64, i64) = civil_from_days_i64(days)
+    let wd: u64 = ((days + 4i64) % 7i64 + 7i64).to_u64() % 7u64
+    let wdays: [str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    let months: [str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    let mi: u64 = if m >= 1i64 && m <= 12i64 { (m - 1i64).to_u64() } else { 0u64 }
+    "${wdays[wd]} ${pad2(d)} ${months[mi]}"
+}
+
+pub fn pad2(v: i64) -> str {
+    let a: i64 = if v < 0i64 { - v } else { v }
+    if a < 10i64 { "0${a}" } else { "${a}" }
+}
+
+pub fn floor_div_i64(a: i64, b: i64) -> i64 {
+    let q: i64 = a / b
+    if (a % b != 0i64) && ((a < 0i64) != (b < 0i64)) { q - 1i64 } else { q }
+}
+
+pub fn civil_from_days_i64(z: i64) -> (i64, i64, i64) {
+    let zz: i64 = z + 719_468i64
+    let era: i64 = floor_div_i64(zz, 146_097i64)
+    let doe: i64 = zz - era * 146_097i64
+    let yoe: i64 = (doe - doe / 1460i64 + doe / 36_524i64 - doe / 146_096i64) / 365i64
+    let y: i64 = yoe + era * 400i64
+    let doy: i64 = doe - (365i64 * yoe + yoe / 4i64 - yoe / 100i64)
+    let mp: i64 = (5i64 * doy + 2i64) / 153i64
+    let d: i64 = doy - (153i64 * mp + 2i64) / 5i64 + 1i64
+    let m: i64 = if mp < 10i64 { mp + 3i64 } else { mp - 9i64 }
+    (if m <= 2i64 { y + 1i64 } else { y }, m, d)
+}
+
+pub fn paint_tabs(mut g: terminal.Grid, app: App, theme: Theme, y: u64, w: u64) {
+    fill(mut g, 0u64, y, w, 1u64, st(theme.fg, theme.bg))
+    let tiny: bool = w < 96u64
+    let full: bool = w >= 150u64
+    let medium: bool = w >= 108u64 && w < 150u64
+    let mut_x: u64 = 0u64
+    for i in 0..TAB_COUNT {
+        let tab: Tab = Tab.from_index(i)
+        let label: str = if tiny { " ${i + 1u64} " }
+            else if full { " ${i + 1u64}. ${tab.icon()} ${tab.title()} " }
+            else if medium { " ${i + 1u64} ${tab.icon()} ${tab.short_title()} " }
+            else { " ${i + 1u64} ${tab.short_title()} " }
+        let lw: u64 = label.str_width()
+        if mut_x + lw > w { break }
+        let active: bool = tab == app.tab
+        let style: terminal.Style = if active { stb(theme.bg, theme.accent) } else { st(theme.dim, panel_bg(theme)) }
+        terminal.put_str_clipped(mut g, mut_x, y, lw, label, style)
+        mut_x += lw + 1u64
+    }
+}
+
+pub fn paint_footer(mut g: terminal.Grid, app: App, theme: Theme, y: u64, w: u64) needs { std.sys.Clock } {
+    fill(mut g, 0u64, y, w, 1u64, st(theme.fg, theme.bg))
+    let right_w: u64 = if w < 110u64 { 30u64 } else { 42u64 }
+    let left_w: u64 = w.saturating_sub(right_w)
+    let mut_x: u64 = 1u64
+    let hints: Vec<(str, str)> = footer_hints(app, w)
+    for h in hints {
+        let (k, desc) = h
+        let kw: u64 = k.str_width() + 2u64
+        let dw: u64 = desc.str_width() + 2u64
+        if mut_x + kw + dw > left_w { break }
+        mut_x = keycap(mut g, mut_x, y, left_w.saturating_sub(mut_x), theme, k.clone()) + 1u64
+        let _ = terminal.put_str_clipped(mut g, mut_x, y, left_w.saturating_sub(mut_x), "${desc}  ", st(theme.dim, theme.bg))
+        mut_x += dw
+    }
+    let rx: u64 = w.saturating_sub(right_w)
+    match app.status_text() {
+        .Some(msg) => { let _ = put_right(mut g, rx, y, right_w, msg, stb(theme.warn, theme.bg)) },
+        .None => {
+            let text: str = "v0.4.0 · theme ${theme_name(app.theme_idx)} "
+            let tw: u64 = text.str_width()
+            if tw + 12u64 <= right_w {
+                let _ = terminal.put_str_clipped(mut g, rx, y, right_w - 12u64, text, st(theme.dim, theme.bg))
+                let kx: u64 = keycap(mut g, rx + right_w - 12u64, y, 4u64, theme, "T")
+                let _ = terminal.put_str_clipped(mut g, kx + 1u64, y, 3u64, " q ", stb(theme.fg, key_bg(theme)))
+            } else {
+                let _ = put_right(mut g, rx, y, right_w, text, st(theme.dim, theme.bg))
+            }
+        },
+    }
+}
+
+pub fn footer_hints(app: App, w: u64) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    if w < 118u64 {
+        match app.tab {
+            .Processes => { out.push(("↑↓".clone(), "move".clone())); out.push(("Enter".clone(), "open".clone())); out.push(("/".clone(), "filter".clone())); out.push(("K".clone(), "kill".clone())) },
+            .Logs => { out.push(("space".clone(), "pause".clone())); out.push(("l".clone(), "level".clone())); out.push(("f".clone(), "filter".clone())) },
+            _ => { out.push(("1-9".clone(), "tabs".clone())); out.push(("?".clone(), "help".clone())); out.push(("T".clone(), "theme".clone())); out.push(("q".clone(), "quit".clone())) },
+        }
+        return out
+    }
+    match app.tab {
+        .Dashboard => { out.push(("1-9".clone(), "tabs".clone())); out.push(("p".clone(), "pause".clone())); out.push(("T".clone(), "theme".clone())); out.push(("B".clone(), "chart bg".clone())); out.push(("?".clone(), "help".clone())) },
+        .Processes => { out.push(("↑↓".clone(), "move".clone())); out.push(("Enter".clone(), "open".clone())); out.push(("s".clone(), "sort".clone())); out.push(("/".clone(), "filter".clone())); out.push(("K".clone(), "kill".clone())) },
+        .Gpu => { out.push(("B".clone(), "chart bg".clone())); out.push(("R".clone(), "refresh".clone())); out.push(("T".clone(), "theme".clone())); out.push(("?".clone(), "help".clone())) },
+        .Sensors => { out.push(("B".clone(), "chart bg".clone())); out.push(("R".clone(), "refresh".clone())); out.push(("T".clone(), "theme".clone())) },
+        .Docker => { out.push(("↑↓".clone(), "move".clone())); out.push(("Enter".clone(), "details".clone())); out.push(("s".clone(), "start".clone())); out.push(("t".clone(), "stop".clone())); out.push(("d".clone(), "delete".clone())) },
+        .Services => { out.push(("↑↓".clone(), "move".clone())); out.push(("Enter".clone(), "info".clone())); out.push(("/".clone(), "filter".clone())); out.push(("a".clone(), "Apple".clone())) },
+        .Ports => { out.push(("↑↓".clone(), "move".clone())); out.push(("/".clone(), "filter".clone())); out.push(("t".clone(), "proto".clone())); out.push(("K".clone(), "kill".clone())) },
+        .Logs => { out.push(("space".clone(), "pause".clone())); out.push(("l".clone(), "level".clone())); out.push(("f".clone(), "predicate".clone())); out.push(("c".clone(), "clear".clone())) },
+        .Files => { out.push(("↑↓".clone(), "move".clone())); out.push(("Enter".clone(), "open".clone())); out.push(("⌫".clone(), "up".clone())); out.push(("d".clone(), "path".clone())); out.push(("r".clone(), "rescan".clone())) },
+    }
+    out
+}
+
+pub fn paint_too_small(mut g: terminal.Grid, app: App, theme: Theme, w: u64, h: u64) {
+    fill(mut g, 0u64, 0u64, w, h, st(theme.fg, theme.bg))
+    let lines: [str; 3] = ["◆ macscope", "minimum size: 80x24 (current: ${w}x${h})", "resize the terminal or press q to quit"]
+    let y0: u64 = if h > 3u64 { (h - 3u64) / 2u64 } else { 0u64 }
+    for i in 0..3u64 {
+        let text: str = lines[i]
+        let tw: u64 = text.str_width()
+        let x: u64 = if w > tw { (w - tw) / 2u64 } else { 0u64 }
+        let style: terminal.Style = if i == 0u64 { stb(theme.accent, theme.bg) } else { st(theme.dim, theme.bg) }
+        let _ = terminal.put_str_clipped(mut g, x, y0 + i, w.saturating_sub(x), text, style)
+    }
+}
+
+// ── overlays ────────────────────────────────────────────────────────────────────────────────
+
+pub fn paint_overlays(mut g: terminal.Grid, app: App, theme: Theme, x: u64, y: u64, w: u64, h: u64) {
+    match app.input {
+        .Some(inp) => paint_input(mut g, app, theme, x, y, w, h, inp),
+        .None => (),
+    }
+    match app.modal {
+        .Some(.Help) => paint_help(mut g, app, theme, x, y, w, h),
+        .Some(.ProcessDetail(p)) => paint_process_detail(mut g, app, theme, x, y, w, h, p),
+        .Some(.ContainerDetail(c)) => paint_container_detail(mut g, app, theme, x, y, w, h, c),
+        .Some(.ServiceDetail(s)) => paint_service_detail(mut g, app, theme, x, y, w, h, s),
+        .Some(.ThemePicker { selected }) => paint_theme_picker(mut g, app, theme, x, y, w, h, selected),
+        .Some(.Confirm { title, message, action }) => paint_confirm(mut g, app, theme, x, y, w, h, title, message, action),
+        .None => (),
+    }
+}
+
+pub fn paint_input(mut g: terminal.Grid, app: App, theme: Theme, x: u64, y: u64, w: u64, h: u64, inp: InputState) {
+    let pw: u64 = if w > 8u64 { if w - 8u64 < 96u64 { w - 8u64 } else { 96u64 } } else { w }
+    let px: u64 = x + (w.saturating_sub(pw)) / 2u64
+    let py: u64 = y + h.saturating_sub(5u64)
+    let (ix, iy, iw, ih) = panel(mut g, px, py, pw, 3u64, theme, inp.prompt.clone(), "")
+    if iw == 0u64 { return }
+    let text: str = "${truncate(inp.value.clone(), iw.saturating_sub(2u64))}▏"
+    let _ = terminal.put_str_clipped(mut g, ix, iy, iw, text, st(theme.fg, panel_bg(theme)))
+}
+
+pub fn paint_help(mut g: terminal.Grid, app: App, theme: Theme, x: u64, y: u64, w: u64, h: u64) {
+    let pw: u64 = if w > 8u64 { (w * 92u64 / 100u64) } else { w }
+    let ph: u64 = if h > 4u64 { (h * 90u64 / 100u64) } else { h }
+    let px: u64 = x + (w.saturating_sub(pw)) / 2u64
+    let py: u64 = y + (h.saturating_sub(ph)) / 2u64
+    let (ix, iy, iw, ih) = panel(mut g, px, py, pw, ph, theme, "Help · ? / Esc close", "")
+    if ih < 8u64 { return }
+    let mut_y: u64 = iy
+    let _ = terminal.put_str_clipped(mut g, ix, mut_y, iw, "◆ macscope  v0.4.0  ·  all-in-one macOS monitor", st(theme.dim, panel_bg(theme)))
+    mut_y += 1u64
+    let _ = terminal.put_str_clipped(mut g, ix, mut_y, iw, "T opens the theme picker · ? always brings you back here", st(theme.dim, panel_bg(theme)))
+    mut_y += 2u64
+    let left: [str; 21] = [
+        "▍ GLOBAL", "  1-9 / Tab   switch tabs", "  p / R       pause / refresh now", "  - / +       faster / slower refresh",
+        "  T           theme picker (18 palettes)", "  B           chart background: panel / terminal / subtle / dark", "  ? / q       help / quit", "",
+        "▍ PROCESSES", "  ↑↓ / j k    select", "  Enter       process details", "  s / o       sort / order",
+        "  / or f      filter", "  x           clear filter", "  K           kill (y = TERM, x = KILL)", "",
+        "▍ DOCKER", "  ↑↓ / Enter  select / details", "  s t r d     start / stop / restart / delete", "", "",
+    ]
+    let right: [str; 23] = [
+        "▍ SERVICES", "  ↑↓ / Enter  select / details", "  / / a       filter / Apple services", "",
+        "▍ PORTS", "  ↑↓          select", "  / / t       filter / TCP-UDP", "  K           process kill", "",
+        "▍ LOGS", "  space       pause / follow", "  l / c       level / clear", "  f           edit predicate", "  j k / G     scroll / follow", "",
+        "▍ FILES", "  ↑↓ / Enter  select / enter", "  ⌫ / d       parent dir / path", "  r           rescan (du)", "",
+        "▍ SENSORS / GPU", "  R           refresh", "",
+    ]
+    let col_w: u64 = iw / 2u64
+    for i in 0..21u64 {
+        if mut_y + i >= iy + ih { break }
+        let l: str = left[i]
+        let r: str = right[i]
+        let ls: terminal.Style = if l.starts_with("▍") { stb(theme.accent, panel_bg(theme)) } else { st(theme.fg, panel_bg(theme)) }
+        let rs: terminal.Style = if r.starts_with("▍") { stb(theme.accent, panel_bg(theme)) } else { st(theme.fg, panel_bg(theme)) }
+        let _ = terminal.put_str_clipped(mut g, ix, mut_y + i, col_w, l, ls)
+        let _ = terminal.put_str_clipped(mut g, ix + col_w, mut_y + i, col_w, r, rs)
+    }
+    let foot_y: u64 = iy + ih - 1u64
+    let _ = terminal.put_str_clipped(mut g, ix, foot_y, iw, "CPU, memory, disk, network, processes, GPU, battery and PMU sensors all work without root.", st(theme.dim, panel_bg(theme)))
+}
+
+pub fn paint_theme_picker(mut g: terminal.Grid, app: App, theme: Theme, x: u64, y: u64, w: u64, h: u64, selected: u64) {
+    let count: u64 = THEME_NAMES.len()
+    let rows: u64 = (count + 1u64) / 2u64
+    let pw: u64 = if w > 4u64 { if w - 4u64 < 66u64 { w - 4u64 } else { 66u64 } } else { w }
+    let ph: u64 = if rows + 5u64 < h.saturating_sub(4u64) { rows + 5u64 } else { h.saturating_sub(4u64) }
+    let ph: u64 = if ph < 8u64 { 8u64 } else { ph }
+    let px: u64 = x + (w.saturating_sub(pw)) / 2u64
+    let py: u64 = y + (h.saturating_sub(ph)) / 2u64
+    let (ix, iy, iw, ih) = panel(mut g, px, py, pw, ph, theme, "Themes · ↑↓ preview · Enter close", "")
+    if ih < 5u64 { return }
+    let split: u64 = (count + 1u64) / 2u64
+    let col_w: u64 = iw / 2u64
+    for index in 0..count {
+        let palette: Theme = theme_by_index(index)
+        let is_sel: bool = index == selected
+        let marker: str = if is_sel { "▶ " } else { "  " }
+        let name: str = THEME_NAMES[index]
+        let line: str = "${marker}■ ${pad(name.clone(), 17u64)}${if index == app.theme_idx { "●" } else { " " }}"
+        let style: terminal.Style = if is_sel { stb(palette.accent, panel_bg(theme)) } else { st(theme.fg, panel_bg(theme)) }
+        let col: u64 = if index < split { 0u64 } else { 1u64 }
+        let row: u64 = if index < split { index } else { index - split }
+        if row + 2u64 < ih {
+            let _ = terminal.put_str_clipped(mut g, ix + col * col_w, iy + row, col_w, line, style)
+        }
+    }
+    let py2: u64 = iy + ih - 2u64
+    let _ = terminal.put_str_clipped(mut g, ix, py2, iw, "Preview  ${theme_name(selected)}  ■ ■ ■ ■ ■ ■ ■", stb(theme.accent, panel_bg(theme)))
+    let _ = terminal.put_str_clipped(mut g, ix, py2 + 1u64, iw, "↑↓ preview instantly · Enter/Esc keep this theme", st(theme.dim, panel_bg(theme)))
+}
+
+pub fn paint_confirm(mut g: terminal.Grid, app: App, theme: Theme, x: u64, y: u64, w: u64, h: u64, title: str, message: str, action: ConfirmAction) {
+    let pw: u64 = if w > 76u64 { 76u64 } else { w }
+    let ph: u64 = if h > 9u64 { 9u64 } else { h }
+    let px: u64 = x + (w.saturating_sub(pw)) / 2u64
+    let py: u64 = y + (h.saturating_sub(ph)) / 2u64
+    let (ix, iy, iw, ih) = panel(mut g, px, py, pw, ph, theme, title.clone(), "")
+    if ih < 3u64 { return }
+    let _ = terminal.put_str_clipped(mut g, ix, iy, iw, truncate(message.clone(), 70u64), st(theme.fg, panel_bg(theme)))
+    let primary: str = match action {
+        .KillProcess { .. } => "SIGTERM".clone(),
+        .DockerStop { .. } => "stop".clone(),
+        .DockerRemove { .. } => "delete permanently".clone(),
+    }
+    let mut_x: u64 = keycap(mut g, ix, iy + 2u64, iw, theme, "y")
+    let _ = terminal.put_str_clipped(mut g, mut_x, iy + 2u64, iw.saturating_sub(mut_x), "  ${primary}", stb(theme.warn, panel_bg(theme)))
+    match action {
+        .KillProcess { .. } => {
+            let kx: u64 = keycap(mut g, ix + 24u64, iy + 2u64, iw.saturating_sub(24u64), theme, "x")
+            let _ = terminal.put_str_clipped(mut g, kx, iy + 2u64, iw.saturating_sub(kx), "  SIGKILL", st(theme.crit, panel_bg(theme)))
+        },
+        _ => (),
+    }
+    let ex: u64 = keycap(mut g, ix, iy + 3u64, iw, theme, "Esc")
+    let _ = terminal.put_str_clipped(mut g, ex, iy + 3u64, iw.saturating_sub(ex), "  cancel", st(theme.dim, panel_bg(theme)))
+}
+
+pub fn paint_detail_frame(mut g: terminal.Grid, app: App, theme: Theme, x: u64, y: u64, w: u64, h: u64, title: str) -> (u64, u64, u64, u64) {
+    let pw: u64 = if w > 8u64 { (w * 78u64 / 100u64) } else { w }
+    let ph: u64 = if h > 4u64 { (h * 68u64 / 100u64) } else { h }
+    let px: u64 = x + (w.saturating_sub(pw)) / 2u64
+    let py: u64 = y + (h.saturating_sub(ph)) / 2u64
+    let (ix, iy, iw, ih) = panel(mut g, px, py, pw, ph, theme, title, "")
+    if ih < 2u64 { return (ix, iy, iw, 0u64) }
+    let ex: u64 = keycap(mut g, ix, iy + ih - 1u64, iw, theme, "Esc")
+    let _ = terminal.put_str_clipped(mut g, ex, iy + ih - 1u64, iw.saturating_sub(ex), "  close", st(theme.dim, panel_bg(theme)))
+    (ix, iy, iw, ih - 1u64)
+}
+
+pub fn paint_process_detail(mut g: terminal.Grid, app: App, theme: Theme, x: u64, y: u64, w: u64, h: u64, p: ProcRow) {
+    let (ix, iy, iw, ih) = paint_detail_frame(mut g, app, theme, x, y, w, h, "Process · ${p.name}")
+    if ih == 0u64 { return }
+    let ppid: str = match p.ppid { .Some(v) => "${v}", .None => "-".clone() }
+    let lines: [str; 11] = [
+        "PID          ${p.pid}", "PPID         ${ppid}", "User         ${p.user}", "Status       ${p.status}",
+        "CPU          ${fmt_fixed(p.cpu.to_f64(), 1u64)}%", "Memory       ${fmt_fixed(p.mem_pct.to_f64(), 1u64)}%",
+        "RSS          ${bytes(p.rss)}", "Virtual      ${bytes(p.vsz)}", "Started      ${datetime_from_unix(p.start_time)}",
+        "Runtime      ${duration(p.run_time)}", "",
+    ]
+    for i in 0..11u64 {
+        if i >= ih { break }
+        let _ = terminal.put_str_clipped(mut g, ix, iy + i, iw, lines[i], st(theme.fg, panel_bg(theme)))
+    }
+    if ih > 12u64 {
+        let _ = terminal.put_str_clipped(mut g, ix, iy + 11u64, iw, "Command", stb(theme.accent, panel_bg(theme)))
+        let _ = terminal.put_str_clipped(mut g, ix, iy + 12u64, iw, truncate(p.cmd.clone(), iw), st(theme.fg, panel_bg(theme)))
+    }
+}
+
+pub fn paint_container_detail(mut g: terminal.Grid, app: App, theme: Theme, x: u64, y: u64, w: u64, h: u64, c: Container) {
+    let (ix, iy, iw, ih) = paint_detail_frame(mut g, app, theme, x, y, w, h, "Container")
+    if ih == 0u64 { return }
+    let short_id: str = truncate(c.id.clone(), 12u64)
+    let lines: [str; 15] = [
+        "Name         ${c.name}", "ID           ${short_id}", "Image        ${c.image}", "State        ${c.state}",
+        "Status       ${c.status}", "Created      ${c.created}", "CPU          ${fmt_fixed(c.cpu_pct, 2u64)}%",
+        "Memory       ${c.mem_usage}", "Ports        ${c.ports}", "Networks     ${c.networks}", "Mounts       ${c.mounts}",
+        "Net I/O      ${c.net_io}", "Block I/O    ${c.block_io}", "PIDs         ${c.pids}", "",
+    ]
+    for i in 0..15u64 {
+        if i >= ih { break }
+        let _ = terminal.put_str_clipped(mut g, ix, iy + i, iw, truncate(lines[i].clone(), iw), st(theme.fg, panel_bg(theme)))
+    }
+    if ih > 16u64 {
+        let _ = terminal.put_str_clipped(mut g, ix, iy + 15u64, iw, "Command", stb(theme.accent, panel_bg(theme)))
+        let _ = terminal.put_str_clipped(mut g, ix, iy + 16u64, iw, truncate(c.command.clone(), iw), st(theme.fg, panel_bg(theme)))
+    }
+}
+
+pub fn paint_service_detail(mut g: terminal.Grid, app: App, theme: Theme, x: u64, y: u64, w: u64, h: u64, s: LaunchdService) {
+    let (ix, iy, iw, ih) = paint_detail_frame(mut g, app, theme, x, y, w, h, "Service")
+    if ih == 0u64 { return }
+    let pid: str = match s.pid { .Some(v) => "${v}", .None => "-".clone() }
+    let lines: [str; 5] = [
+        "Label        ${s.label}", "PID          ${pid}", "Exit status  ${s.status}", "",
+        "Manage launchd services with the launchctl/brew commands.",
+    ]
+    for i in 0..5u64 {
+        if i >= ih { break }
+        let _ = terminal.put_str_clipped(mut g, ix, iy + i, iw, truncate(lines[i].clone(), iw), st(theme.fg, panel_bg(theme)))
+    }
+}

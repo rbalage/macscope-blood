@@ -1,0 +1,182 @@
+/// Docker containers through the `docker` CLI: `docker ps -a` for the list and
+/// `docker stats --no-stream` for live CPU/memory. Start/stop/restart/delete
+/// run the matching docker verb.
+namespace macscope
+
+@derive(std.Json)
+pub struct Container {
+    pub id: str = "",
+    pub name: str = "",
+    pub image: str = "",
+    pub command: str = "",
+    pub state: str = "",
+    pub status: str = "",
+    pub ports: str = "",
+    pub created: str = "",
+    pub mounts: str = "",
+    pub networks: str = "",
+    pub cpu_pct: f64 = 0.0,
+    pub mem_pct: f64 = 0.0,
+    pub mem_usage: str = "",
+    pub net_io: str = "",
+    pub block_io: str = "",
+    pub pids: str = "",
+}
+
+@derive(std.Json)
+pub struct DockerData {
+    pub available: bool = false,
+    pub error: Option<str> = .None,
+    pub containers: Vec<Container> = [],
+    pub running: u64 = 0u64,
+    pub total: u64 = 0u64,
+}
+
+@derive(Copy, std.Eq)
+pub enum DockerAction { Start, Stop, Restart, Remove }
+
+pub fn DockerAction.verb(a: DockerAction) -> str {
+    match a {
+        .Start => "start",
+        .Stop => "stop",
+        .Restart => "restart",
+        .Remove => "rm",
+    }
+}
+
+@derive(std.Default, std.Json)
+priv struct DockerPsLine {
+    @std.Json(rename: "ID", default: true) id: str,
+    @std.Json(rename: "Names", default: true) names: str,
+    @std.Json(rename: "Image", default: true) image: str,
+    @std.Json(rename: "Command", default: true) command: str,
+    @std.Json(rename: "State", default: true) state: str,
+    @std.Json(rename: "Status", default: true) status: str,
+    @std.Json(rename: "Ports", default: true) ports: str,
+    @std.Json(rename: "RunningFor", default: true) running_for: str,
+    @std.Json(rename: "Mounts", default: true) mounts: str,
+    @std.Json(rename: "Networks", default: true) networks: str,
+}
+
+@derive(std.Default, std.Json)
+priv struct DockerStatsLine {
+    @std.Json(rename: "Container", default: true) container: str,
+    @std.Json(rename: "ID", default: true) id: str,
+    @std.Json(rename: "CPUPerc", default: true) cpu_perc: str,
+    @std.Json(rename: "MemPerc", default: true) mem_perc: str,
+    @std.Json(rename: "MemUsage", default: true) mem_usage: str,
+    @std.Json(rename: "NetIO", default: true) net_io: str,
+    @std.Json(rename: "BlockIO", default: true) block_io: str,
+    @std.Json(rename: "PIDs", default: true) pids: str,
+}
+
+pub fn docker_sample() -> DockerData needs { std.sys.Process } {
+    let ps_cmd: std.sys.Command = std.sys.Command {
+        program: "docker", args: ["ps", "-a", "--no-trunc", "--format", "{{json .}}"],
+        cwd: "/", stdout: .Capture, stderr: .Capture, timeout_ns: 8_000_000_000,
+    }
+    let ps_text: str = try { std.sys.Process.run(ps_cmd)?.stdout } catch {
+        std.sys.IoError { .. } => return DockerData { error: .Some("docker CLI not found") },
+        std.sys.Nonzero { output } => {
+            let err: str = output.stderr.trim().clone()
+            return DockerData { error: .Some(if err.is_empty() { "docker daemon unavailable".clone() } else { err }) }
+        },
+    }
+    let containers: Vec<Container> = []
+    for line in ps_text.lines() {
+        let t: str = line.trim()
+        if t.is_empty() { continue }
+        if docker_parse_ps(t) is .Some(c) { containers.push(c) }
+    }
+    if containers.len() > 0u64 {
+        let stats_cmd: std.sys.Command = std.sys.Command {
+            program: "docker", args: ["stats", "--no-stream", "--no-trunc", "--format", "{{json .}}"],
+            cwd: "/", stdout: .Capture, stderr: .Null, timeout_ns: 8_000_000_000,
+        }
+        let stats_text: str = try { std.sys.Process.run(stats_cmd)?.stdout } catch {
+            std.sys.IoError { .. } => "".clone(),
+            std.sys.Nonzero { .. } => "".clone(),
+        }
+        let stats: Vec<DockerStatsLine> = []
+        for line in stats_text.lines() {
+            let t: str = line.trim()
+            if t.is_empty() { continue }
+            let st: DockerStatsLine = try { std.json.decode<DockerStatsLine>(t.clone())? } catch { std.json.Bad { .. } => continue }
+            stats.push(st)
+        }
+        for c in mut containers {
+            for st in stats {
+                let sid: str = if st.id.is_empty() { st.container.clone() } else { st.id.clone() }
+                if sid.is_empty() { continue }
+                if c.id.starts_with(sid) || sid.starts_with(c.id.clone()) {
+                    c.cpu_pct = parse_pct(st.cpu_perc.clone()) ?? 0.0
+                    c.mem_pct = parse_pct(st.mem_perc.clone()) ?? 0.0
+                    c.mem_usage = st.mem_usage.clone()
+                    c.net_io = st.net_io.clone()
+                    c.block_io = st.block_io.clone()
+                    c.pids = st.pids.clone()
+                    break
+                }
+            }
+        }
+    }
+    // Running first, then by name.
+    containers.sort_by(|a: Container, b: Container| -> std.Ordering {
+        let ra: bool = a.state == "running"
+        let rb: bool = b.state == "running"
+        if ra != rb { if ra { .Less } else { .Greater } }
+        else { std.text.cmp(std.text.ascii_lower_str(a.name.clone()), std.text.ascii_lower_str(b.name.clone())) }
+    })
+    let running: u64 = 0u64
+    for c in containers { if c.state == "running" { running += 1u64 } }
+    let total: u64 = containers.len()
+    DockerData { available: true, error: .None, containers, running, total }
+}
+
+/// Parses one `docker ps --format '{{json .}}'` line.
+pub fn docker_parse_ps(line: str) -> Option<Container> {
+    let v: DockerPsLine = try { std.json.decode<DockerPsLine>(line)? } catch { std.json.Bad { .. } => return .None }
+    if v.id.is_empty() { return .None }
+    .Some(Container {
+        id: v.id, name: if v.names.is_empty() { "?".clone() } else { v.names }, image: v.image,
+        command: v.command, state: v.state, status: v.status, ports: v.ports,
+        created: v.running_for, mounts: v.mounts, networks: v.networks,
+    })
+}
+
+/// "12.50%" -> 12.5
+pub fn parse_pct(text: str) -> Option<f64> {
+    let t: str = text.trim()
+    let body: str = if t.ends_with("%") { t[0..t.len() - 1u64].trim().clone() } else { t.clone() }
+    parse_f64_opt(body)
+}
+
+/// Runs one container action; errors surface on the next poll.
+pub fn docker_action(action: DockerAction, id: str) needs { std.sys.Process } {
+    let cmd: std.sys.Command = std.sys.Command {
+        program: "docker", args: [action.verb(), id.clone()], cwd: "/",
+        stdout: .Null, stderr: .Null, timeout_ns: 10_000_000_000,
+    }
+    let _ = try { std.sys.Process.run(cmd)?; true } catch {
+        std.sys.IoError { .. } => false,
+        std.sys.Nonzero { .. } => false,
+    }
+}
+
+test "parses ps line" {
+    let line: str = "{\"Command\":\"\\\"nginx -g\\\"\",\"ID\":\"abcdef123456\",\"Image\":\"nginx:latest\",\"Names\":\"web\",\"Ports\":\"0.0.0.0:8080->80/tcp\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"RunningFor\":\"2 hours ago\",\"Mounts\":\"\",\"Networks\":\"bridge\"}"
+    let c: Container = docker_parse_ps(line) ?? Container {}
+    assert c.name == "web"
+    assert c.state == "running"
+    assert c.id == "abcdef123456"
+}
+
+test "parses percent" {
+    assert (parse_pct("12.50%") ?? 0.0) == 12.5
+    assert (parse_pct("0%") ?? 1.0) == 0.0
+}
+
+test "docker actions name their verb" {
+    assert DockerAction.Start.verb() == "start"
+    assert DockerAction.Remove.verb() == "rm"
+}

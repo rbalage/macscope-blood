@@ -1,0 +1,144 @@
+/// Listening TCP and bound UDP ports through `lsof`.
+namespace macscope
+
+@derive(std.Json)
+pub struct PortRow {
+    pub proto: str = "",
+    pub port: u16 = 0u16,
+    pub address: str = "",
+    pub command: str = "",
+    pub pid: u32 = 0u32,
+    pub user: str = "",
+    pub state: str = "",
+}
+
+@derive(std.Json)
+pub struct PortsData {
+    pub rows: Vec<PortRow> = [],
+    pub error: Option<str> = .None,
+}
+
+pub fn ports_sample() -> PortsData needs { std.sys.Process } {
+    let rows: Vec<PortRow> = []
+    let errors: Vec<str> = []
+    let tcp_cmd: std.sys.Command = std.sys.Command {
+        program: "/usr/sbin/lsof", args: ["-nP", "+c", "0", "-iTCP", "-sTCP:LISTEN"], cwd: "/",
+        stdout: .Capture, stderr: .Capture, timeout_ns: 8_000_000_000,
+    }
+    let (tcp_out, tcp_err, tcp_ok): (str, str, bool) = run_capture(tcp_cmd)
+    if !tcp_ok && tcp_out.trim().is_empty() && !tcp_err.trim().is_empty() { errors.push(tcp_err.trim().clone()) }
+    let tcp_rows: Vec<PortRow> = parse_lsof(tcp_out, "TCP")
+    for r in move tcp_rows { rows.push(r) }
+    let udp_cmd: std.sys.Command = std.sys.Command {
+        program: "/usr/sbin/lsof", args: ["-nP", "+c", "0", "-iUDP"], cwd: "/",
+        stdout: .Capture, stderr: .Capture, timeout_ns: 8_000_000_000,
+    }
+    let (udp_out, udp_err, udp_ok): (str, str, bool) = run_capture(udp_cmd)
+    if !udp_ok && udp_out.trim().is_empty() && !udp_err.trim().is_empty() { errors.push(udp_err.trim().clone()) }
+    let udp_rows: Vec<PortRow> = parse_lsof(udp_out, "UDP")
+    for r in move udp_rows { rows.push(r) }
+    // Dedupe on (proto, port, address, pid).
+    let unique: Vec<PortRow> = []
+    for r in move rows {
+        let dup: bool = false
+        for u in unique {
+            if u.proto == r.proto && u.port == r.port && u.address == r.address && u.pid == r.pid { dup = true; break }
+        }
+        if !dup { unique.push(r) }
+    }
+    unique.sort_by(|a: PortRow, b: PortRow| -> std.Ordering {
+        if a.port != b.port { a.port.cmp(b.port) }
+        else if a.proto != b.proto { std.text.cmp(a.proto.clone(), b.proto.clone()) }
+        else { a.pid.cmp(b.pid) }
+    })
+    let err: Option<str> = if errors.is_empty() { .None } else { .Some(std.text.join(errors, "; ")) }
+    PortsData { rows: unique, error: err }
+}
+
+/// Parses `lsof -nP` output for one protocol.
+pub fn parse_lsof(text: str, proto: str) -> Vec<PortRow> {
+    let out: Vec<PortRow> = []
+    for line in text.lines() {
+        if line.starts_with("COMMAND") { continue }
+        let parts: Vec<str> = split_ws(line.clone())
+        if parts.len() < 9u64 { continue }
+        let node: str = parts[7].clone()
+        if node != "TCP" && node != "UDP" { continue }
+        let name: str = parts[8].clone()
+        if name.contains("->") { continue }
+        let pid: u64 = parse_u64_opt(parts[1].clone()) ?? continue
+        let (address, port): (str, u16) = match split_name(name) { .Some(v) => v, .None => continue }
+        let state: str = if parts.len() > 9u64 { trim_parens(parts[9].clone()) } else { "".clone() }
+        out.push(PortRow {
+            proto: proto.clone(), port, address, command: unescape_lsof(parts[0].clone()),
+            pid: pid.to_u32(), user: unescape_lsof(parts[2].clone()), state,
+        })
+    }
+    out
+}
+
+/// lsof escapes spaces (and other bytes) as `\x20`.
+pub fn unescape_lsof(text: str) -> str {
+    if !text.contains("\\x") { return text.clone() }
+    let out: str = ""
+    let i: u64 = 0u64
+    while i < text.len() {
+        if i + 3u64 < text.len() && text.byte(i) == '\\' && text.byte(i + 1u64) == 'x' {
+            let v: u64 = hex_val(text.byte(i + 2u64)) * 16u64 + hex_val(text.byte(i + 3u64))
+            if v < 256u64 {
+                out.push_char(std.text.Char(v.to_u32()))
+                i += 4u64
+                continue
+            }
+        }
+        out.push_char(std.text.Char(text.byte(i).to_u32()))
+        i += 1u64
+    }
+    out
+}
+
+priv fn hex_val(b: u8) -> u64 {
+    if b >= '0' && b <= '9' { (b - '0').to_u64() }
+    else if b >= 'a' && b <= 'f' { (b - 'a').to_u64() + 10u64 }
+    else if b >= 'A' && b <= 'F' { (b - 'A').to_u64() + 10u64 }
+    else { 999u64 }
+}
+
+/// "127.0.0.1:8080" or "[::1]:57603" -> (address, port).
+pub fn split_name(name: str) -> Option<(str, u16)> {
+    let at: u64 = rfind_opt(name.clone(), ":") ?? return .None
+    let port_text: str = name[at + 1u64..].trim().clone()
+    let port: u64 = parse_u64_opt(port_text) ?? return .None
+    if port > 65535u64 { return .None }
+    let address: str = name[0..at].clone()
+    if address.starts_with("[") && address.ends_with("]") { address = address[1u64..address.len() - 1u64].clone() }
+    .Some((address, port.to_u16()))
+}
+
+priv fn trim_parens(s: str) -> str {
+    let out: str = s.trim().clone()
+    if out.starts_with("(") { out = out[1u64..].clone() }
+    if out.ends_with(")") { out = out[0..out.len() - 1u64].clone() }
+    out
+}
+
+test "unescapes spaces" {
+    assert unescape_lsof("Plex\\x20M") == "Plex M"
+    assert unescape_lsof("plain") == "plain"
+}
+
+test "parses lsof columns" {
+    let text: str = "COMMAND     PID    USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME\nControlCe   953 rbalage    9u  IPv4 0x65cf52ba15819803      0t0  TCP *:7000 (LISTEN)\nrapportd    979 rbalage   12u  IPv6 0x3ca47952bce71f31      0t0  TCP [::1]:57603 (LISTEN)\n"
+    let rows: Vec<PortRow> = parse_lsof(text, "TCP")
+    assert rows.len() == 2u64
+    assert rows[0].port == 7000u16
+    assert rows[0].address == "*"
+    assert rows[0].state == "LISTEN"
+    assert rows[1].address == "::1"
+}
+
+test "splits names" {
+    assert split_name("[::1]:57603") is .Some(("::1", 57603u16))
+    assert split_name("*:7000") is .Some(("*", 7000u16))
+    assert split_name("nope") is .None
+}
