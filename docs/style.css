@@ -1016,3 +1016,64 @@ footer {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* Blood port comparison */
+.blood-wrap {
+  margin-top: 34px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.02);
+  overflow-x: auto;
+}
+
+.blood-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  min-width: 520px;
+}
+
+.blood-table th,
+.blood-table td {
+  padding: 14px 20px;
+  text-align: left;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.blood-table th {
+  font: 600 11px/1 var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+
+.blood-table td:first-child {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.blood-table td:nth-child(2) { color: var(--muted-2); }
+
+.blood-table td.win {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.blood-table tr:last-child td { border-bottom: 0; }
+
+.blood-note {
+  margin: 18px 0 0;
+  color: var(--muted-2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.blood-note kbd {
+  font: 600 11px/1 var(--mono);
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--fg);
+}

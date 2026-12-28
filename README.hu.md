@@ -9,6 +9,21 @@ Ez a repó az [rbalage/macscope](https://github.com/rbalage/macscope) (Rust + ra
 Az eredeti minden panelje, témája, billentyűkiosztása és gyűjtője itt van, Blood `pkg/tui`,
 `pkg/terminal` és `pkg/ui` könyvtárakra építve.
 
+## Blood port vs az eredeti Rust változat
+
+| | Rust + ratatui (v0.3.1) | Blood port |
+| --- | --- | --- |
+| Bináris | 3,4 MB | **2,2 MB** |
+| Memória (RSS) | 19 MB | **4,5 MB** |
+| Idle CPU | ~4,2% | **~2,8%** |
+| Release build | `cargo build --release` | **1,4 s** (`blood build --release`) |
+| Forrás | 9 290 sor Rust | **6 966 sor Blood** |
+| Tesztek | `cargo test` | **58 `blood test` eset** |
+| Paletták | 18 | **21** (3 Blood téma) |
+| Mozgás | — | **shimmer, live-dot beat, kritikus pulzus** (`E`) |
+
+Mérve: Mac Studio M4 Max, ~700 futó processzel.
+
 ## Miért macscope?
 
 - **Rootless fogyasztásmérés** — CPU / GPU / ANE watt, frekvenciák, ventilátorok és hőmérsékletek a
@@ -17,7 +32,9 @@ Az eredeti minden panelje, témája, billentyűkiosztása és gyűjtője itt van
 - **Macmon-stílusú előzmény-oszlopok** — egy tömör oszlop mintánként, fix tengelyek, lágyított színek.
 - **Kilenc panel egy ablakban** — dashboard, processes, GPU/ANE, sensors, Docker, services, ports, logs, files.
 - **Rendes Mac kinézet** — Sonoma paletta, SF rendszerszínek, jelzőlámpás fejléc, szegmentált fülek,
-  keycap lábléc és tizennyolc téma.
+  keycap lábléc és huszonegy téma, köztük a három Blood paletta (`blood`, `blood-moon`, `blood-ink`).
+- **Finom mozgás** — lassú wordmark shimmer, lélegző live dot és pulzus a kritikus értékeken;
+  `E`-vel (vagy `effects = false` a konfigban) kikapcsolható.
 - **Billentyűzet-központú** — minden egy gombnyomásra. A `?` mutatja a teljes súgót.
 - **Kicsi és gyors** — egyetlen ~2,2 MB-os bináris, 1% alatti idle CPU és ~5 MB RSS.
 
@@ -60,6 +77,7 @@ Az első futás nem indít daemont és nem kér jelszót. A `?` mutatja a billen
 | `-` / `+` | lassabb / gyorsabb frissítés |
 | `T` | témaválasztó (18 paletta, élő előnézet) |
 | `B` | diagram háttér: panel / terminal / subtle / dark |
+| `E` | effektek be / ki (shimmer, beat, pulzus) |
 | `?` | súgó |
 | `q` / `Ctrl-C` | kilépés |
 | `↑↓` / `j k`, `PgUp` `PgDn`, `Home` `End` | mozgás |
@@ -86,6 +104,7 @@ hide_root_processes = false
 log_level = "error"         # error | default | info | debug
 log_predicate = ""          # pl. 'process == "WindowServer"'
 files_root = ""             # üres = $HOME
+effects = true              # finom mozgás (E kapcsolja)
 ```
 
 ## Felépítés
@@ -96,7 +115,7 @@ src/
   app.blood             app állapot, billentyűtérkép, kijelölés, modálok, input promptok
   ui.blood              festő segédek, fejléc/fülek/lábléc, diagramok, méterek, overlay-ek
   ui_tabs.blood         a kilenc fül festője
-  theme.blood           18 paletta + diagram hátterek
+  theme.blood           21 paletta + diagram hátterek
   format.blood          bájt / ráta / időtartam / csonkítás
   config.blood          TOML részhalmaz parser + példa konfig
   mac/sys.blood         MacSys extern service (Mach, sysctl, loadavg, uptime)

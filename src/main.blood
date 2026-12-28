@@ -151,6 +151,7 @@ pub fn run_tui(mut app: App) -> u8 needs { MacSys, procs.Procs, std.sys.Stdio, s
     let stream: Option<LogStream> = .None
     let pstream: Option<PowerStream> = .None
     let dirty: bool = true
+    let next_frame: u64 = 0u64
     app.logs.want_restart = true
     pstream = power_stream_start(move pstream)
     loop {
@@ -163,7 +164,9 @@ pub fn run_tui(mut app: App) -> u8 needs { MacSys, procs.Procs, std.sys.Stdio, s
             app.logs.status = "streaming ${app.logs.level.label()}".clone()
             dirty = true
         }
-        stream_poll(mut stream, mut app.logs.lines)
+        // Drain the log stream only while the Logs tab is on screen: the child
+        // blocks on a full pipe otherwise, which keeps idle CPU near zero.
+        if app.tab is .Logs { stream_poll(mut stream, mut app.logs.lines) }
         power_stream_poll(mut pstream)
         match power_stream_latest(pstream) {
             .Some(p) => {
@@ -182,15 +185,19 @@ pub fn run_tui(mut app: App) -> u8 needs { MacSys, procs.Procs, std.sys.Stdio, s
             let _ = render_tui(mut rt, app, host.now())
             if !rt.flush(mut host) { break }
             dirty = false
+            // Subtle motion runs at 2.5 fps while effects are on; static otherwise.
+            next_frame = if app.effects { host.now() + 400_000_000u64 } else { 0u64 }
         }
         let now: u64 = host.now()
         let next_tick: u64 = app.last_refresh_ns + app.refresh_ms * 1_000_000u64
         let kd: u64 = rt.keys.deadline
         let wait: u64 = if kd != 0u64 && kd < next_tick { kd } else { next_tick }
-        let wait: u64 = if stream_running(stream) && wait > now + 250_000_000u64 { now + 250_000_000u64 } else { wait }
+        let wait: u64 = if next_frame != 0u64 && next_frame < wait { next_frame } else { wait }
+        let wait: u64 = if app.tab is .Logs && stream_running(stream) && wait > now + 250_000_000u64 { now + 250_000_000u64 } else { wait }
         host.sync_input_deadline(kd)
         let got: i64 = host.read(wait, mut buf)
         if got < 0i64 { break }
+        if next_frame != 0u64 && host.now() >= next_frame { dirty = true }
         let is_report: bool = got > 0i64 && host.last_read_was_report()
         let slice: [u8] = if got > 0i64 { buf[0..got.to_u64()] } else { [] }
         events.clear()
@@ -242,6 +249,7 @@ pub fn exec_words(words: Vec<str>) -> u8 needs { MacSys, procs.Procs, std.sys.Cl
         log_level: cfg.log_level.clone(),
         log_predicate: cfg.log_predicate.clone(),
         files_root: cfg.files_root.clone(),
+        effects: cfg.effects,
     }
     let app: App = App.new(cfg)
     let app: App = match c.tab {

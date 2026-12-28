@@ -10,6 +10,20 @@ pub fn or_opt(a: Option<f64>, b: Option<f64>) -> Option<f64> {
     match a { .Some(v) => .Some(v), .None => b }
 }
 
+/// A smooth 0..1 triangle wave over `period_ms`: 0 at the start, 1 at the half.
+pub fn pulse(period_ms: u64) -> f32 needs { std.sys.Clock } {
+    if period_ms == 0u64 { return 0.5 }
+    let phase: u64 = (std.sys.Clock.now() / 1_000_000u64) % period_ms
+    let half: u64 = period_ms / 2u64
+    let v: u64 = if phase < half { phase } else { period_ms - phase }
+    (v.to_f64() / half.to_f64()).to_f32()
+}
+
+/// `pulse` gated by the effects toggle: 0.5 (static) when effects are off.
+pub fn fx_pulse(app: App, period_ms: u64) -> f32 needs { std.sys.Clock } {
+    if app.effects { pulse(period_ms) } else { 0.5 }
+}
+
 pub fn st(fg: terminal.Color, bg: terminal.Color) -> terminal.Style {
     terminal.Style { fg, bg, attr: terminal.ATTR_NONE }
 }
@@ -385,14 +399,18 @@ pub fn chart_surface(mut g: terminal.Grid, x: u64, y: u64, w: u64, h: u64, theme
 // ── header / tabs / footer ──────────────────────────────────────────────────────────────────
 
 /// A gradient wordmark: the three wordmark colours blended across the letters.
-pub fn gradient_word(mut g: terminal.Grid, x: u64, y: u64, theme: Theme, text: str) -> u64 {
+pub fn gradient_word(mut g: terminal.Grid, x: u64, y: u64, theme: Theme, text: str, phase: f32) -> u64 {
     let (c0, c1, c2): (terminal.Color, terminal.Color, terminal.Color) = wordmark_colors(theme)
     let n: u64 = std.text.char_count(text)
     let last: u64 = if n > 1u64 { n - 1u64 } else { 1u64 }
     let mut_x: u64 = x
     let i: u64 = 0u64
     for ch in text.chars() {
-        let t: f32 = (i.to_f64() / last.to_f64()).to_f32()
+        let base: f32 = (i.to_f64() / last.to_f64()).to_f32()
+        // Ping-pong the gradient position so the shimmer slides back and forth.
+        let u: f32 = base + phase
+        let u: f32 = u - (u.to_i64().to_f32())
+        let t: f32 = 1.0 - (2.0 * u - 1.0).abs()
         let color: terminal.Color = if t < 0.5 { mix(c0, c1, t * 2.0) } else { mix(c1, c2, (t - 0.5) * 2.0) }
         terminal.put_char(mut g, mut_x, y, ch, stb(color, theme.header_bg))
         mut_x += 1u64
@@ -415,7 +433,8 @@ pub fn paint_header(mut g: terminal.Grid, app: App, theme: Theme, w: u64) needs 
     }
     let _ = terminal.put_str_clipped(mut g, mut_x, 0u64, 2u64, "◆ ", st(theme.accent, theme.header_bg))
     mut_x += 2u64
-    mut_x = gradient_word(mut g, mut_x, 0u64, theme, "macscope")
+    let phase: f32 = fx_pulse(app, 9000u64) * 0.35
+    mut_x = gradient_word(mut g, mut_x, 0u64, theme, "macscope", phase)
     let ver: str = " v0.4.0 "
     let _ = terminal.put_str_clipped(mut g, mut_x, 0u64, ver.str_width(), ver, st(theme.dim, key_bg(theme)))
     mut_x += ver.str_width() + 2u64
@@ -429,8 +448,9 @@ pub fn paint_header(mut g: terminal.Grid, app: App, theme: Theme, w: u64) needs 
 
     // Second line: LIVE, uptime, load, cores, battery, power, paused, rootless.
     let mut_x2: u64 = 0u64
-    let pulse: bool = (std.sys.Clock.now() / 700_000_000u64) % 2u64 == 0u64
-    let _ = terminal.put_str_clipped(mut g, mut_x2, 1u64, 1u64, "●", st(if pulse { theme.ok } else { theme.dim }, theme.header_bg))
+    let beat: f32 = fx_pulse(app, 1400u64)
+    let dot: terminal.Color = mix(theme.dim, theme.ok, beat)
+    let _ = terminal.put_str_clipped(mut g, mut_x2, 1u64, 1u64, "●", st(dot, theme.header_bg))
     mut_x2 += 1u64
     let _ = terminal.put_str_clipped(mut g, mut_x2, 1u64, 6u64, " LIVE ", stb(theme.ok, theme.header_bg))
     mut_x2 += 6u64
@@ -597,7 +617,7 @@ pub fn footer_hints(app: App, w: u64) -> Vec<(str, str)> {
         return out
     }
     match app.tab {
-        .Dashboard => { out.push(("1-9".clone(), "tabs".clone())); out.push(("p".clone(), "pause".clone())); out.push(("T".clone(), "theme".clone())); out.push(("B".clone(), "chart bg".clone())); out.push(("?".clone(), "help".clone())) },
+        .Dashboard => { out.push(("1-9".clone(), "tabs".clone())); out.push(("p".clone(), "pause".clone())); out.push(("T".clone(), "theme".clone())); out.push(("B".clone(), "chart bg".clone())); out.push(("E".clone(), "effects".clone())); out.push(("?".clone(), "help".clone())) },
         .Processes => { out.push(("↑↓".clone(), "move".clone())); out.push(("Enter".clone(), "open".clone())); out.push(("s".clone(), "sort".clone())); out.push(("/".clone(), "filter".clone())); out.push(("K".clone(), "kill".clone())) },
         .Gpu => { out.push(("B".clone(), "chart bg".clone())); out.push(("R".clone(), "refresh".clone())); out.push(("T".clone(), "theme".clone())); out.push(("?".clone(), "help".clone())) },
         .Sensors => { out.push(("B".clone(), "chart bg".clone())); out.push(("R".clone(), "refresh".clone())); out.push(("T".clone(), "theme".clone())) },
@@ -665,10 +685,10 @@ pub fn paint_help(mut g: terminal.Grid, app: App, theme: Theme, x: u64, y: u64, 
     mut_y += 2u64
     let left: [str; 21] = [
         "▍ GLOBAL", "  1-9 / Tab   switch tabs", "  p / R       pause / refresh now", "  - / +       faster / slower refresh",
-        "  T           theme picker (18 palettes)", "  B           chart background: panel / terminal / subtle / dark", "  ? / q       help / quit", "",
+        "  T           theme picker (21 palettes)", "  B           chart background: panel / terminal / subtle / dark", "  E           effects on / off (shimmer, beat, pulse)", "  ? / q       help / quit", "",
         "▍ PROCESSES", "  ↑↓ / j k    select", "  Enter       process details", "  s / o       sort / order",
         "  / or f      filter", "  x           clear filter", "  K           kill (y = TERM, x = KILL)", "",
-        "▍ DOCKER", "  ↑↓ / Enter  select / details", "  s t r d     start / stop / restart / delete", "", "",
+        "▍ DOCKER", "  ↑↓ / Enter  select / details", "  s t r d     start / stop / restart / delete", "",
     ]
     let right: [str; 23] = [
         "▍ SERVICES", "  ↑↓ / Enter  select / details", "  / / a       filter / Apple services", "",

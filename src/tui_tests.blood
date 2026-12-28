@@ -140,3 +140,28 @@ test "every theme paints the dashboard" {
         }
     }
 }
+
+test "effects toggle and blood themes render" {
+    provide { MacSys, procs.SystemProcs, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio } {
+        let app: App = fresh_app()
+        assert app.effects
+        app.handle_key('E', 0u8)
+        assert !app.effects
+        app.handle_key('E', 0u8)
+        assert app.effects
+        let a: tui.TestApp<u8> = test_app(140u16, 42u16)
+        app.theme_idx = theme_index_by_name("blood")
+        let _ = draw_app(mut a, app)
+        assert a.text().contains("macscope")
+        app.theme_idx = theme_index_by_name("blood-moon")
+        let _ = draw_app(mut a, app)
+        assert a.text().contains("macscope")
+        app.theme_idx = theme_index_by_name("blood-ink")
+        let _ = draw_app(mut a, app)
+        assert a.text().contains("macscope")
+        app.handle_key('T', 0u8)
+        let _ = draw_app(mut a, app)
+        assert a.text().contains("blood-moon")
+        assert a.text().contains("blood-ink")
+    }
+}

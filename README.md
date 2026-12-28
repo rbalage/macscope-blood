@@ -9,6 +9,21 @@ This repository is the Blood rewrite of [rbalage/macscope](https://github.com/rb
 Every panel, theme, key binding and collector of the original is here, rebuilt on Blood's `pkg/tui`,
 `pkg/terminal` and `pkg/ui` libraries.
 
+## Blood port vs the Rust original
+
+| | Rust + ratatui (v0.3.1) | Blood port |
+| --- | --- | --- |
+| Binary | 3.4 MB | **2.2 MB** |
+| Memory (RSS) | 19 MB | **4.5 MB** |
+| Idle CPU | ~4.2% | **~2.8%** |
+| Release build | `cargo build --release` | **1.4 s** (`blood build --release`) |
+| Source | 9,290 lines Rust | **6,966 lines Blood** |
+| Tests | `cargo test` | **58 `blood test` cases** |
+| Palettes | 18 | **21** (3 Blood themes) |
+| Motion | — | **shimmer, live-dot beat, critical pulse** (`E`) |
+
+Measured on a Mac Studio M4 Max with ~700 processes running.
+
 ## Why macscope?
 
 - **Rootless power metrics** — CPU / GPU / ANE watts, frequencies, fans and temperatures via
@@ -18,7 +33,9 @@ Every panel, theme, key binding and collector of the original is here, rebuilt o
   into the chart surface. No noisy grids, no flicker.
 - **Nine panels in one window** — dashboard, processes, GPU/ANE, sensors, Docker, services, ports, logs, files.
 - **A proper Mac look** — macOS Sonoma palette, SF system colors, traffic-light header, segmented tabs,
-  keycap footer and eighteen themes.
+  keycap footer and twenty-one themes, including the three Blood palettes (`blood`, `blood-moon`, `blood-ink`).
+- **Subtle motion** — a slow wordmark shimmer, a breathing live dot and a pulse on critical values;
+  toggle with `E` (or `effects = false` in the config).
 - **Keyboard-first** — everything is one key away. `?` opens the full cheat sheet.
 - **Small and fast** — a single ~2.2 MB binary, under 1% idle CPU and ~5 MB RSS.
 
@@ -61,6 +78,7 @@ The first run creates no daemon and asks for no password. Press `?` for the keym
 | `-` / `+` | slower / faster refresh |
 | `T` | theme picker (18 palettes, live preview) |
 | `B` | chart background: panel / terminal / subtle / dark |
+| `E` | effects on / off (shimmer, beat, pulse) |
 | `?` | help overlay |
 | `q` / `Ctrl-C` | quit |
 | `↑↓` / `j k`, `PgUp` `PgDn`, `Home` `End` | move the selection |
@@ -87,6 +105,7 @@ hide_root_processes = false
 log_level = "error"         # error | default | info | debug
 log_predicate = ""          # e.g. 'process == "WindowServer"'
 files_root = ""             # empty = $HOME
+effects = true              # subtle motion (E toggles)
 ```
 
 ## Layout
@@ -97,7 +116,7 @@ src/
   app.blood             app state, key map, selection, modals, input prompts
   ui.blood              painter helpers, header/tabs/footer, charts, meters, overlays
   ui_tabs.blood         the nine tab painters
-  theme.blood           18 palettes + chart backgrounds
+  theme.blood           21 palettes + chart backgrounds
   format.blood          bytes / rates / durations / truncation
   config.blood          TOML subset parser + example config
   mac/sys.blood         MacSys extern service (Mach, sysctl, loadavg, uptime)

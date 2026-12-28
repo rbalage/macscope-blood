@@ -34,6 +34,7 @@
       <a href="#features">Features</a>
       <a href="#rootless">Rootless</a>
       <a href="#themes">Themes</a>
+      <a href="#blood">Blood</a>
       <a href="#install">Install</a>
     </nav>
     <div class="nav-actions">
@@ -74,8 +75,8 @@
   </section>
 
   <section class="stats-strip reveal" aria-label="Highlights">
-    <div><strong>&lt;1%</strong><span>idle CPU</span></div>
-    <div><strong>5 MB</strong><span>memory footprint</span></div>
+    <div><strong>2.2 MB</strong><span>single binary</span></div>
+    <div><strong>4.5 MB</strong><span>memory footprint</span></div>
     <div><strong>9</strong><span>live panels</span></div>
     <div><strong>0</strong><span>passwords asked</span></div>
   </section>
@@ -168,8 +169,8 @@
 
       <article class="card reveal">
         <p class="card-kicker">Themes</p>
-        <h3>Eighteen moods, zero config</h3>
-        <p>Sonoma, Sequoia, Graphite, Midnight and more. Press <kbd>T</kbd> for the live picker; <kbd>B</kbd> changes the chart surface.</p>
+        <h3>Twenty-one moods, zero config</h3>
+        <p>Sonoma, Sequoia, Graphite, Midnight, and three Blood palettes — <b>blood</b>, <b>blood-moon</b> and <b>blood-ink</b>. Press <kbd>T</kbd> for the live picker; <kbd>B</kbd> changes the chart surface.</p>
         <div class="swatches" aria-hidden="true">
           <i style="--s:#0a84ff"></i><i style="--s:#5eead4"></i><i style="--s:#bf5af2"></i><i style="--s:#ff9f0a"></i><i style="--s:#d1d1d6"></i><i style="--s:#f7768e"></i>
         </div>
@@ -208,11 +209,38 @@
     </div>
   </section>
 
+  <section class="section" id="blood">
+    <div class="section-head reveal">
+      <p class="kicker">Blood port</p>
+      <h2>Same monitor.<br>Rewritten in Blood.</h2>
+      <p class="section-sub">The whole app — nine tabs, every collector, the full keymap — rebuilt in <a href="https://blood-lang.org" target="_blank" rel="noreferrer">Blood</a> on its <code>pkg/tui</code>, <code>pkg/terminal</code> and <code>pkg/ui</code> libraries. Smaller binary, a quarter of the memory, less idle CPU and a one-second build.</p>
+    </div>
+
+    <div class="blood-wrap reveal">
+      <table class="blood-table">
+        <thead>
+          <tr><th></th><th>Rust + ratatui</th><th>Blood port</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Binary</td><td>3.4 MB</td><td class="win">2.2 MB</td></tr>
+          <tr><td>Memory (RSS)</td><td>19 MB</td><td class="win">4.5 MB</td></tr>
+          <tr><td>Idle CPU</td><td>~4.2%</td><td class="win">~2.8%</td></tr>
+          <tr><td>Release build</td><td>cargo build --release</td><td class="win">1.4 s</td></tr>
+          <tr><td>Source</td><td>9,290 lines Rust</td><td class="win">6,966 lines Blood</td></tr>
+          <tr><td>Tests</td><td>cargo test</td><td class="win">58 blood tests</td></tr>
+          <tr><td>Palettes</td><td>18</td><td class="win">21 (3 Blood themes)</td></tr>
+          <tr><td>Motion</td><td>—</td><td class="win">shimmer, live-dot beat, critical pulse</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="blood-note reveal">Measured on a Mac Studio M4 Max with ~700 processes running. The Blood port also adds subtle effects — a slow wordmark shimmer, a breathing live dot and a pulse on critical values — toggled with <kbd>E</kbd>, plus the <b>blood</b>, <b>blood-moon</b> and <b>blood-ink</b> palettes.</p>
+  </section>
+
   <section class="section" id="themes">
     <div class="section-head reveal">
       <p class="kicker">Themes</p>
       <h2>Find your light.</h2>
-      <p class="section-sub">Four of the eighteen built-in palettes. Press <kbd>T</kbd> in the app for the live picker; everything is 24-bit color and carefully contrasted for long sessions.</p>
+      <p class="section-sub">Four of the twenty-one built-in palettes. Press <kbd>T</kbd> in the app for the live picker; everything is 24-bit color and carefully contrasted for long sessions.</p>
     </div>
     <div class="theme-grid reveal">
       <figure class="theme-card"><img src="assets/theme-sequoia.png" alt="macscope Sequoia theme" loading="lazy"><figcaption><span class="theme-dot" style="--s:#5eead4"></span> Sequoia</figcaption></figure>
@@ -239,6 +267,9 @@
       <span class="theme-swatch" style="--s:#c77dff">AMOLED Violet</span>
       <span class="theme-swatch" style="--s:#ff9f0a">AMOLED Ember</span>
       <span class="theme-swatch" style="--s:#ffffff">Mono</span>
+      <span class="theme-swatch" style="--s:#ff4057">Blood</span>
+      <span class="theme-swatch" style="--s:#ff6b4a">Blood Moon</span>
+      <span class="theme-swatch" style="--s:#ff1739">Blood Ink</span>
     </div>
   </section>
 

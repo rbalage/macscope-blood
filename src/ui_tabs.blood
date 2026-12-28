@@ -4,7 +4,7 @@ namespace macscope
 
 // ── dashboard ───────────────────────────────────────────────────────────────────────────────
 
-pub fn paint_dashboard(mut g: terminal.Grid, app: App, theme: Theme, x: u64, y: u64, w: u64, h: u64) {
+pub fn paint_dashboard(mut g: terminal.Grid, app: App, theme: Theme, x: u64, y: u64, w: u64, h: u64) needs { std.sys.Clock } {
     if h < 16u64 {
         let cw: u64 = w * 58u64 / 100u64
         paint_cpu(mut g, app, theme, x, y, cw, h)
@@ -57,7 +57,7 @@ pub fn paint_dashboard(mut g: terminal.Grid, app: App, theme: Theme, x: u64, y: 
     paint_top_processes(mut g, app, theme, x, mid_y + mid_h, w, bottom_h)
 }
 
-pub fn paint_kpis(mut g: terminal.Grid, app: App, theme: Theme, x: u64, y: u64, w: u64, h: u64) {
+pub fn paint_kpis(mut g: terminal.Grid, app: App, theme: Theme, x: u64, y: u64, w: u64, h: u64) needs { std.sys.Clock } {
     let cw: u64 = (w - 3u64) / 4u64
     let (rx, tx): (f64, f64) = app.sys.aggregate_net()
     let active_iface: str = active_iface_name(app)
@@ -70,11 +70,14 @@ pub fn paint_kpis(mut g: terminal.Grid, app: App, theme: Theme, x: u64, y: u64, 
         .None => "rootless macmon sampler",
     }
     let freq: str = cpu_frequency(app)
-    paint_kpi_card(mut g, x, y, cw, h, theme, "CPU", "${fmt_fixed(app.sys.cpu.global.to_f64(), 1u64)}%", "${app.sys.describe_cores()} · ${freq}", app.cpu_hist.data.view_of(), 100u64, theme.cpu, theme.net_rx, false)
-    paint_kpi_card(mut g, x + cw + 1u64, y, cw, h, theme, "MEM", "${fmt_fixed(app.sys.mem_used_ratio() * 100.0, 1u64)}%", "${bytes(app.sys.mem.used)} / ${bytes(app.sys.mem.total)}", app.mem_hist.data.view_of(), 100u64, theme.mem, theme.ane, false)
+    let beat: f32 = fx_pulse(app, 1200u64)
+    let cpu_pct: f64 = app.sys.cpu.global.to_f64()
+    let mem_pct: f64 = app.sys.mem_used_ratio() * 100.0
+    paint_kpi_card(mut g, x, y, cw, h, theme, "CPU", "${fmt_fixed(cpu_pct, 1u64)}%", "${app.sys.describe_cores()} · ${freq}", app.cpu_hist.data.view_of(), 100u64, theme.cpu, theme.net_rx, false, cpu_pct >= 85.0, beat)
+    paint_kpi_card(mut g, x + cw + 1u64, y, cw, h, theme, "MEM", "${fmt_fixed(mem_pct, 1u64)}%", "${bytes(app.sys.mem.used)} / ${bytes(app.sys.mem.total)}", app.mem_hist.data.view_of(), 100u64, theme.mem, theme.ane, false, mem_pct >= 85.0, beat)
     let power_val: str = match power_w { .Some(v) => "${fmt_fixed(v, 1u64)} W", .None => "N/A".clone() }
-    paint_kpi_card(mut g, x + (cw + 1u64) * 2u64, y, cw, h, theme, "POWER", power_val, power_sub, app.power_hist.data.view_of(), nice_max(app.power_hist.max()), theme.disk, theme.warn, app.power is .None)
-    paint_kpi_card(mut g, x + (cw + 1u64) * 3u64, y, w - (cw + 1u64) * 3u64, h, theme, "NET", "↓ ${rate(rx)}", "↑ ${rate(tx)} · ${active_iface}", app.rx_hist.data.view_of(), rate_scale(max_u64(app.rx_hist.max(), app.tx_hist.max())), theme.net_rx, theme.net_tx, false)
+    paint_kpi_card(mut g, x + (cw + 1u64) * 2u64, y, cw, h, theme, "POWER", power_val, power_sub, app.power_hist.data.view_of(), nice_max(app.power_hist.max()), theme.disk, theme.warn, app.power is .None, false, beat)
+    paint_kpi_card(mut g, x + (cw + 1u64) * 3u64, y, w - (cw + 1u64) * 3u64, h, theme, "NET", "↓ ${rate(rx)}", "↑ ${rate(tx)} · ${active_iface}", app.rx_hist.data.view_of(), rate_scale(max_u64(app.rx_hist.max(), app.tx_hist.max())), theme.net_rx, theme.net_tx, false, false, beat)
 }
 
 pub fn active_iface_name(app: App) -> str {
@@ -89,7 +92,7 @@ pub fn active_iface_name(app: App) -> str {
 
 pub fn max_u64(a: u64, b: u64) -> u64 { if a > b { a } else { b } }
 
-pub fn paint_kpi_card(mut g: terminal.Grid, x: u64, y: u64, w: u64, h: u64, theme: Theme, title: str, value: str, subtitle: str, hist: [u64], max: u64, low: terminal.Color, high: terminal.Color, muted: bool) {
+pub fn paint_kpi_card(mut g: terminal.Grid, x: u64, y: u64, w: u64, h: u64, theme: Theme, title: str, value: str, subtitle: str, hist: [u64], max: u64, low: terminal.Color, high: terminal.Color, muted: bool, alert: bool, beat: f32) {
     if w < 8u64 || h < 3u64 { return }
     fill(mut g, x, y, w, h, st(theme.fg, panel_bg(theme)))
     terminal.draw_box(mut g, terminal.rect(x, y, w, h), terminal.Border.Rounded, st(theme.border, panel_bg(theme)))
@@ -102,7 +105,9 @@ pub fn paint_kpi_card(mut g: terminal.Grid, x: u64, y: u64, w: u64, h: u64, them
     let _ = terminal.put_str_clipped(mut g, ix + 2u64, iy, iw.saturating_sub(2u64), "${title} ", stb(theme.accent, panel_bg(theme)))
     let vw: u64 = value.str_width()
     if vw + 4u64 < iw {
-        let _ = terminal.put_str_clipped(mut g, ix + iw - vw, iy, vw, value, stb(if muted { theme.dim } else { high }, panel_bg(theme)))
+        // Critical values breathe between the alert colour and a lighter tint.
+        let vcolor: terminal.Color = if muted { theme.dim } else if alert { mix(theme.crit, lighten(theme.crit, 0.55), beat) } else { high }
+        let _ = terminal.put_str_clipped(mut g, ix + iw - vw, iy, vw, value, stb(vcolor, panel_bg(theme)))
     }
     if ih >= 2u64 {
         let _ = terminal.put_str_clipped(mut g, ix, iy + 1u64, iw, truncate(subtitle.clone(), iw), st(theme.dim, panel_bg(theme)))

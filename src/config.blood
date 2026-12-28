@@ -17,6 +17,8 @@ pub struct Config {
     pub log_predicate: str = "",
     /// Root directory for the Files tab (empty = $HOME).
     pub files_root: str = "",
+    /// Subtle motion: wordmark shimmer, live-dot beat, critical-value pulse.
+    pub effects: bool = true,
 }
 
 /// The config directory: $HOME/Library/Application Support/macscope on macOS.
@@ -72,6 +74,8 @@ pub fn parse(text: str) -> Config {
             cfg.log_predicate = unquote(value)
         } else if key == "files_root" {
             cfg.files_root = unquote(value)
+        } else if key == "effects" {
+            cfg.effects = value == "true"
         }
     }
     cfg
@@ -123,7 +127,7 @@ pub fn ensure_example() -> str needs { std.sys.Env, std.sys.Fs } fails { std.sys
     path
 }
 
-pub const EXAMPLE: str = "# macscope configuration\nrefresh_ms = 1000\ntheme = \"sonoma\"            # sonoma | sequoia | graphite | midnight | tokyo-night | catppuccin | gruvbox | nord | dracula | rose-pine | kanagawa | everforest | one-dark | solarized-dark | amoled | amoled-violet | amoled-ember | mono\nchart_bg = \"panel\"           # panel | terminal | subtle | dark (B cycles)\nhide_root_processes = false\nlog_level = \"error\"          # error | default | info | debug\nlog_predicate = \"\"           # e.g. 'process == \"WindowServer\"'\nfiles_root = \"\"              # empty = $$HOME\n"
+pub const EXAMPLE: str = "# macscope configuration\nrefresh_ms = 1000\ntheme = \"sonoma\"            # sonoma | sequoia | graphite | midnight | tokyo-night | catppuccin | gruvbox | nord | dracula | rose-pine | kanagawa | everforest | one-dark | solarized-dark | amoled | amoled-violet | amoled-ember | mono\nchart_bg = \"panel\"           # panel | terminal | subtle | dark (B cycles)\nhide_root_processes = false\nlog_level = \"error\"          # error | default | info | debug\nlog_predicate = \"\"           # e.g. 'process == \"WindowServer\"'\nfiles_root = \"\"              # empty = $$HOME\neffects = true               # subtle motion: wordmark shimmer, live-dot beat, critical pulse (E toggles)\n"
 
 test "parses the example config" {
     let cfg: Config = parse(EXAMPLE)

@@ -160,6 +160,8 @@ pub struct App {
     pub refresh_ms: u64 = 1000u64,
     pub last_refresh_ns: u64 = 0u64,
     pub paused: bool = false,
+    /// Subtle motion: wordmark shimmer, live-dot beat, critical-value pulse.
+    pub effects: bool = true,
 
     pub sys: SystemData = SystemData {},
     pub gpu: GpuData = GpuData {},
@@ -220,6 +222,7 @@ pub fn App.new(cfg: Config) -> App needs { MacSys, procs.Procs, std.sys.Clock, s
         theme_idx: theme_index_by_name(cfg.theme.clone()),
         chart_bg: ChartBackground.from_name(cfg.chart_bg.clone()),
         refresh_ms: if cfg.refresh_ms < 250u64 { 250u64 } else { cfg.refresh_ms },
+        effects: cfg.effects,
         last_refresh_ns: now,
         collector,
         files_cache: load_cache(),
@@ -494,6 +497,11 @@ pub fn App.handle_key(mut app: App, code: u32, mods: u8) needs { std.sys.Clock, 
     if code == 'p' {
         app.paused = !app.paused
         app.set_status(if app.paused { "refresh paused" } else { "refresh resumed" })
+        return
+    }
+    if code == 'E' {
+        app.effects = !app.effects
+        app.set_status(if app.effects { "effects on" } else { "effects off (static)" })
         return
     }
     if code == 'R' {

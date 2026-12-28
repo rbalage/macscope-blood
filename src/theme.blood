@@ -71,10 +71,11 @@ pub fn ChartBackground.color(b: ChartBackground, theme: Theme) -> terminal.Color
 }
 
 /// The palette names in picker order.
-pub const THEME_NAMES: [str; 18] = [
+pub const THEME_NAMES: [str; 21] = [
     "sonoma", "sequoia", "graphite", "midnight", "tokyo-night", "catppuccin",
     "gruvbox", "nord", "dracula", "rose-pine", "kanagawa", "everforest",
     "one-dark", "solarized-dark", "amoled", "amoled-violet", "amoled-ember", "mono",
+    "blood", "blood-moon", "blood-ink",
 ]
 
 /// The index of `name` in [[THEME_NAMES]]; unknown names fall back to sonoma (0).
@@ -207,6 +208,27 @@ pub fn theme_by_index(index: u64) -> Theme {
             disk: c(255, 179, 64), gpu: c(255, 107, 107), ane: c(255, 55, 95),
             selected_bg: c(51, 26, 0), header_bg: c(0, 0, 0),
         },
+        18u64 => Theme { // blood — the Blood brand: near-black, bone text, blood red
+            bg: c(9, 9, 9), fg: c(237, 236, 231), dim: c(138, 133, 128), border: c(42, 34, 36),
+            accent: c(255, 64, 87), ok: c(95, 211, 141), warn: c(255, 184, 107), crit: c(255, 23, 57),
+            cpu: c(255, 64, 87), mem: c(255, 143, 163), net_rx: c(255, 179, 193), net_tx: c(255, 122, 138),
+            disk: c(255, 184, 107), gpu: c(255, 92, 122), ane: c(201, 24, 74),
+            selected_bg: c(58, 18, 24), header_bg: c(5, 5, 5),
+        },
+        19u64 => Theme { // blood-moon — warm oxblood with ember highlights
+            bg: c(18, 10, 12), fg: c(245, 230, 224), dim: c(154, 127, 122), border: c(58, 34, 38),
+            accent: c(255, 107, 74), ok: c(156, 204, 101), warn: c(255, 200, 87), crit: c(255, 45, 85),
+            cpu: c(255, 107, 74), mem: c(255, 158, 122), net_rx: c(255, 180, 162), net_tx: c(255, 140, 97),
+            disk: c(255, 200, 87), gpu: c(255, 123, 84), ane: c(255, 93, 143),
+            selected_bg: c(61, 26, 26), header_bg: c(11, 6, 7),
+        },
+        20u64 => Theme { // blood-ink — bone on ink, red accent (the BLOODSTAT look)
+            bg: c(11, 11, 12), fg: c(255, 221, 212), dim: c(160, 140, 136), border: c(46, 36, 38),
+            accent: c(255, 23, 57), ok: c(163, 217, 119), warn: c(255, 209, 102), crit: c(255, 23, 57),
+            cpu: c(255, 221, 212), mem: c(255, 158, 158), net_rx: c(255, 179, 167), net_tx: c(255, 107, 107),
+            disk: c(255, 209, 102), gpu: c(255, 92, 122), ane: c(255, 23, 57),
+            selected_bg: c(58, 13, 20), header_bg: c(6, 6, 6),
+        },
         17u64 => Theme { // mono
             bg: terminal.Color.Default, fg: terminal.Color.Default, dim: terminal.ansi(terminal.ANSI_BRIGHT_BLACK),
             border: terminal.ansi(terminal.ANSI_BRIGHT_BLACK), accent: terminal.ansi(terminal.ANSI_WHITE),
@@ -308,4 +330,20 @@ test "themes have distinct accents" {
     assert sonoma.accent != sequoia.accent
     assert theme_index_by_name("unknown") == 0u64
     assert theme_index_by_name("Tokyo-Night") == 4u64
+}
+
+test "blood themes are registered" {
+    assert THEME_NAMES.len() == 21u64
+    assert theme_index_by_name("blood") == 18u64
+    assert theme_index_by_name("blood-moon") == 19u64
+    assert theme_index_by_name("blood-ink") == 20u64
+    assert theme_name(18u64) == "blood"
+    let t: Theme = theme_by_index(18u64)
+    assert t.accent == terminal.rgb(255u8, 64u8, 87u8)
+    assert t.bg == terminal.rgb(9u8, 9u8, 9u8)
+    let m: Theme = theme_by_index(19u64)
+    assert m.accent == terminal.rgb(255u8, 107u8, 74u8)
+    let i: Theme = theme_by_index(20u64)
+    assert i.fg == terminal.rgb(255u8, 221u8, 212u8)
+    assert i.accent == terminal.rgb(255u8, 23u8, 57u8)
 }
