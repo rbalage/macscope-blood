@@ -38,7 +38,7 @@
       <a href="#install">Install</a>
     </nav>
     <div class="nav-actions">
-      <a class="gh-link" href="https://github.com/rbalage/macscope" target="_blank" rel="noreferrer">
+      <a class="gh-link" href="https://github.com/rbalage/macscope-blood" target="_blank" rel="noreferrer">
         <svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
         GitHub
       </a>
@@ -51,8 +51,8 @@
   <section class="hero">
     <div class="hero-copy reveal">
       <div class="eyebrow"><span class="pulse"></span> ROOTLESS · BLOOD · MACOS</div>
-      <h1>See your Mac.<br><span class="gradient-text">In full color.</span></h1>
-      <p class="lede">A btop-style system monitor with macOS depth, written in Blood. CPU, GPU and ANE power, thermal sensors, Docker, ports and logs — all in one fast terminal window.</p>
+      <h1>Every beat.<br><span class="gradient-text">Every watt.</span></h1>
+      <p class="lede">A btop-style system monitor with macOS depth, written in Blood. CPU, GPU and ANE power, thermal sensors, Docker, ports and logs — one 2.2 MB binary that never asks for a password.</p>
       <div class="hero-actions">
         <a class="btn btn-primary" href="#install">
           Install macscope
@@ -278,21 +278,26 @@
     <div class="install-card reveal">
       <div class="install-copy">
         <p class="kicker">Install</p>
-        <h2>One build.<br>One binary.</h2>
-        <p class="section-sub">Requires macOS and the Blood toolchain. Apple Silicon for power metrics; everything else runs on Intel too.</p>
+        <h2>Three ways in.<br>One binary.</h2>
+        <p class="section-sub">Requires macOS. Apple Silicon for power metrics; everything else runs on Intel too. No daemon, no telemetry, no password prompts.</p>
         <div class="install-actions">
-          <a class="btn btn-primary" href="https://github.com/rbalage/macscope" target="_blank" rel="noreferrer">Star on GitHub</a>
-          <a class="btn btn-ghost" href="https://github.com/rbalage/macscope#readme" target="_blank" rel="noreferrer">Read the docs</a>
+          <a class="btn btn-primary" href="https://github.com/rbalage/macscope-blood" target="_blank" rel="noreferrer">Star on GitHub</a>
+          <a class="btn btn-ghost" href="https://github.com/rbalage/macscope-blood#readme" target="_blank" rel="noreferrer">Read the docs</a>
         </div>
-        <p class="tiny">No daemon. No telemetry. No password prompts.</p>
+        <p class="tiny">MIT licensed · 2.2 MB single binary · <span id="install-count">v0.4.0</span></p>
       </div>
       <div class="install-side">
+        <div class="install-tabs" role="tablist" aria-label="Install methods">
+          <button class="install-tab active" data-install="curl" role="tab" aria-selected="true">One-liner</button>
+          <button class="install-tab" data-install="download" role="tab" aria-selected="false">Download binary</button>
+          <button class="install-tab" data-install="source" role="tab" aria-selected="false">From source</button>
+        </div>
         <div class="install-term">
           <div class="install-term-bar"><span></span><span></span><span></span><em>zsh</em></div>
-          <pre><span class="prompt">$</span> blood build --release -o macscope<br><br><span class="prompt">$</span> ./macscope</pre>
-          <button class="copy-btn" data-copy="blood build --release -o macscope &amp;&amp; ./macscope">Copy</button>
+          <pre id="install-pre"><span class="prompt">$</span> curl -fsSL https://rbalage.github.io/macscope-blood/install.sh | sh<br><br><span class="prompt">$</span> macscope</pre>
+          <button class="copy-btn" data-copy="curl -fsSL https://rbalage.github.io/macscope-blood/install.sh | sh">Copy</button>
         </div>
-        <p class="install-fallback">No Blood yet? <a href="https://blood-lang.org">Install the toolchain</a> — then <code>blood run</code> starts macscope straight from source. <code>--snapshot</code> and <code>--dump</code> print one frame or one JSON snapshot.</p>
+        <p class="install-fallback" id="install-note">Installs the Blood toolchain if it is missing, clones the repo, builds and puts <code>macscope</code> in <code>~/.local/bin</code>.</p>
       </div>
     </div>
   </section>
@@ -303,9 +308,9 @@
     <a class="brand" href="#top"><img class="brand-logo" src="assets/logo.svg" alt="" width="24" height="24"><span>macscope</span></a>
     <p>Made with Blood and its terminal toolkit. Rootless power by <a href="https://github.com/vladkens/macmon" target="_blank" rel="noreferrer">macmon</a>. MIT licensed.</p>
     <div class="footer-links">
-      <a href="https://github.com/rbalage/macscope" target="_blank" rel="noreferrer">GitHub</a>
-      <a href="https://github.com/rbalage/macscope/issues" target="_blank" rel="noreferrer">Issues</a>
-      <a href="https://github.com/rbalage/macscope#readme" target="_blank" rel="noreferrer">Docs</a>
+      <a href="https://github.com/rbalage/macscope-blood" target="_blank" rel="noreferrer">GitHub</a>
+      <a href="https://github.com/rbalage/macscope-blood/issues" target="_blank" rel="noreferrer">Issues</a>
+      <a href="https://github.com/rbalage/macscope-blood#readme" target="_blank" rel="noreferrer">Docs</a>
     </div>
   </div>
   <div class="footer-bottom">

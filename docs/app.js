@@ -63,6 +63,42 @@
     });
   });
 
+
+  const installTabs = [...document.querySelectorAll(".install-tab")];
+  const installPre = document.getElementById("install-pre");
+  const installNote = document.getElementById("install-note");
+  const installCopy = document.querySelector("#install .copy-btn");
+  const installs = {
+    curl: {
+      pre: '<span class="prompt">$</span> curl -fsSL https://rbalage.github.io/macscope-blood/install.sh | sh<br><br><span class="prompt">$</span> macscope',
+      copy: "curl -fsSL https://rbalage.github.io/macscope-blood/install.sh | sh",
+      note: "Installs the Blood toolchain if it is missing, clones the repo, builds and puts <code>macscope</code> in <code>~/.local/bin</code>.",
+    },
+    download: {
+      pre: '<span class="prompt">$</span> curl -LO https://github.com/rbalage/macscope-blood/releases/latest/download/macscope<br><br><span class="prompt">$</span> chmod +x macscope &amp;&amp; ./macscope',
+      copy: "curl -LO https://github.com/rbalage/macscope-blood/releases/latest/download/macscope && chmod +x macscope && ./macscope",
+      note: 'Prebuilt Apple Silicon binary (2.2 MB) from the <a href="https://github.com/rbalage/macscope-blood/releases/latest" target="_blank" rel="noreferrer">latest release</a> — no toolchain needed.',
+    },
+    source: {
+      pre: '<span class="prompt">$</span> git clone https://github.com/rbalage/macscope-blood.git<br><span class="prompt">$</span> cd macscope-blood &amp;&amp; blood build --release -o macscope<br><br><span class="prompt">$</span> ./macscope',
+      copy: "git clone https://github.com/rbalage/macscope-blood.git && cd macscope-blood && blood build --release -o macscope && ./macscope",
+      note: "Needs the Blood toolchain — <code>curl -fsSL https://blood-lang.org/install.sh | sh</code>. Builds in about a second; <code>blood run</code> starts it without installing.",
+    },
+  };
+  installTabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const item = installs[tab.dataset.install];
+      if (!item || !installPre) return;
+      installTabs.forEach((t) => {
+        t.classList.toggle("active", t === tab);
+        t.setAttribute("aria-selected", t === tab ? "true" : "false");
+      });
+      installPre.innerHTML = item.pre;
+      if (installNote) installNote.innerHTML = item.note;
+      if (installCopy) installCopy.dataset.copy = item.copy;
+    });
+  });
+
   const reveal = [...document.querySelectorAll(".reveal")];
   if (!reduce && "IntersectionObserver" in window) {
     const observer = new IntersectionObserver(

@@ -42,21 +42,36 @@ Measured on a Mac Studio M4 Max with ~700 processes running.
 - **Keyboard-first** — everything is one key away. `?` opens the full cheat sheet.
 - **Small and fast** — a single ~2.2 MB binary, under 1% idle CPU and ~5 MB RSS.
 
-## Build and run
+## Install
 
-Requires the Blood toolchain (`blood` on `PATH`) and macOS. Apple Silicon is required for power/fan
-metrics; everything else also runs on Intel Macs.
+Requires macOS. Apple Silicon is required for power/fan metrics; everything else also runs on Intel Macs.
+Three ways in:
+
+**One-liner** — installs the Blood toolchain if missing, clones, builds and puts `macscope` in `~/.local/bin`:
 
 ```bash
+curl -fsSL https://rbalage.github.io/macscope-blood/install.sh | sh
+macscope
+```
+
+**Prebuilt Apple Silicon binary** ([latest release](https://github.com/rbalage/macscope-blood/releases/latest)) — no toolchain needed:
+
+```bash
+curl -LO https://github.com/rbalage/macscope-blood/releases/latest/download/macscope
+chmod +x macscope && ./macscope
+```
+
+**From source** — needs the Blood toolchain (`curl -fsSL https://blood-lang.org/install.sh | sh`):
+
+```bash
+git clone https://github.com/rbalage/macscope-blood.git
+cd macscope-blood
 blood build --release -o macscope
 ./macscope
 ```
 
-Or straight from source without installing:
+Or run it without installing: `blood run`.
 
-```bash
-blood run
-```
 
 Other entry points:
 

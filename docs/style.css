@@ -823,7 +823,7 @@ h2 {
 
 .install-card {
   display: grid;
-  grid-template-columns: 1.02fr 0.98fr;
+  grid-template-columns: 0.9fr 1.1fr;
   gap: 48px;
   align-items: center;
   padding: 52px;
@@ -868,9 +868,10 @@ h2 {
 
 .install-term pre {
   margin: 0;
-  padding: 24px 24px 28px;
-  overflow-x: auto;
-  font: 13px/1.85 var(--mono);
+  padding: 22px 16px 26px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.85 var(--mono);
   color: #d7dfeb;
 }
 
@@ -1090,4 +1091,31 @@ footer {
   font-family: var(--mono);
   font-weight: 650;
   white-space: nowrap;
+}
+
+/* Install method tabs */
+.install-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.install-tab {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--muted);
+  font: 600 12px/1 var(--mono);
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.install-tab:hover { color: var(--fg); border-color: rgba(255, 255, 255, 0.18); }
+
+.install-tab.active {
+  background: var(--blue);
+  border-color: transparent;
+  color: #fff;
 }

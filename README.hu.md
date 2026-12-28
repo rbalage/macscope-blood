@@ -41,21 +41,36 @@ Mérve: Mac Studio M4 Max, ~700 futó processzel.
 - **Billentyűzet-központú** — minden egy gombnyomásra. A `?` mutatja a teljes súgót.
 - **Kicsi és gyors** — egyetlen ~2,2 MB-os bináris, 1% alatti idle CPU és ~5 MB RSS.
 
-## Fordítás és futtatás
+## Telepítés
 
-Blood toolchain (`blood` a `PATH`-on) és macOS szükséges. Apple Silicon kell a fogyasztás/ventilátor
-adatokhoz; minden más Intel Macen is működik.
+macOS szükséges. Apple Silicon kell a fogyasztás/ventilátor adatokhoz; minden más Intel Macen is működik.
+Három út:
+
+**Egy soros** — telepíti a Blood toolchaint ha kell, klónoz, fordít és a `~/.local/bin`-be teszi a `macscope`-ot:
 
 ```bash
+curl -fsSL https://rbalage.github.io/macscope-blood/install.sh | sh
+macscope
+```
+
+**Előre fordított Apple Silicon bináris** ([latest release](https://github.com/rbalage/macscope-blood/releases/latest)) — toolchain nem kell:
+
+```bash
+curl -LO https://github.com/rbalage/macscope-blood/releases/latest/download/macscope
+chmod +x macscope && ./macscope
+```
+
+**Forrásból** — Blood toolchain kell (`curl -fsSL https://blood-lang.org/install.sh | sh`):
+
+```bash
+git clone https://github.com/rbalage/macscope-blood.git
+cd macscope-blood
 blood build --release -o macscope
 ./macscope
 ```
 
-Vagy közvetlenül forrásból, telepítés nélkül:
+Vagy telepítés nélkül: `blood run`.
 
-```bash
-blood run
-```
 
 További belépési pontok:
 
