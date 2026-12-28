@@ -292,8 +292,8 @@ pub fn paint_net(mut g: terminal.Grid, app: App, theme: Theme, x: u64, y: u64, w
             let _ = terminal.put_str_clipped(mut g, mut_x, mut_y, 16u64, " ${pad(truncate(n.ip.clone(), 15u64), 15u64)}", st(theme.dim, panel_bg(theme)))
             mut_x += 16u64
         }
-        let _ = terminal.put_str_clipped(mut g, mut_x, mut_y, 12u64, " ↓${pad_left(rate(n.rx_bps), 9u64)} ", st(theme.net_rx, panel_bg(theme)))
-        let _ = terminal.put_str_clipped(mut g, mut_x + 12u64, mut_y, 12u64, "↑${pad_left(rate(n.tx_bps), 9u64)}", st(theme.net_tx, panel_bg(theme)))
+        let _ = terminal.put_str_clipped(mut g, mut_x, mut_y, 13u64, " ↓${pad_left(rate(n.rx_bps), 9u64)} ", st(theme.net_rx, panel_bg(theme)))
+        let _ = terminal.put_str_clipped(mut g, mut_x + 13u64, mut_y, 13u64, " ↑${pad_left(rate(n.tx_bps), 9u64)}", st(theme.net_tx, panel_bg(theme)))
         mut_y += 1u64
     }
     if shown == 0u64 && mut_y < iy + ih {
