@@ -24,6 +24,11 @@ pub fn fx_pulse(app: App, period_ms: u64) -> f32 needs { std.sys.Clock } {
     if app.effects { pulse(period_ms) } else { 0.5 }
 }
 
+/// "v0.4.1" — the running version, from `VERSION`.
+pub fn version_tag() -> str {
+    "v${VERSION}"
+}
+
 pub fn st(fg: terminal.Color, bg: terminal.Color) -> terminal.Style {
     terminal.Style { fg, bg, attr: terminal.ATTR_NONE }
 }
@@ -405,7 +410,7 @@ pub fn chart_surface(mut g: terminal.Grid, x: u64, y: u64, w: u64, h: u64, theme
 pub fn glint_k(i: u64, n: u64, phase: f32) -> f32 {
     let sweep: f32 = phase * (n.to_f64().to_f32() + 4.0) - 2.0
     let d: f32 = (i.to_f64().to_f32() - sweep).abs()
-    let k0: f32 = if d < 2.4 { 1.0 - d / 2.4 } else { 0.0 }
+    let k0: f32 = if d < 2.8 { 1.0 - d / 2.8 } else { 0.0 }
     k0 * k0
 }
 
@@ -415,7 +420,7 @@ pub fn gradient_word(mut g: terminal.Grid, x: u64, y: u64, theme: Theme, text: s
     let (c0, c1, c2): (terminal.Color, terminal.Color, terminal.Color) = wordmark_colors(theme)
     let n: u64 = std.text.char_count(text)
     let last: u64 = if n > 1u64 { n - 1u64 } else { 1u64 }
-    let glint: terminal.Color = mix(c0, theme.fg, 0.88)
+    let glint: terminal.Color = mix(c0, theme.fg, 1.0)
     let mut_x: u64 = x
     let i: u64 = 0u64
     for ch in text.chars() {
@@ -434,6 +439,7 @@ pub fn gradient_word(mut g: terminal.Grid, x: u64, y: u64, theme: Theme, text: s
 pub fn paint_header(mut g: terminal.Grid, app: App, theme: Theme, w: u64) needs { std.sys.Clock } {
     fill(mut g, 0u64, 0u64, w, 2u64, st(theme.fg, theme.header_bg))
     let host: HostInfo = app.sys.host
+    let beat: f32 = fx_pulse(app, 1200u64)
     let mut_x: u64 = 0u64
     if w >= 104u64 {
         let _ = terminal.put_str_clipped(mut g, mut_x, 0u64, 2u64, "●", st(theme.crit, theme.header_bg))
@@ -443,11 +449,13 @@ pub fn paint_header(mut g: terminal.Grid, app: App, theme: Theme, w: u64) needs 
         let _ = terminal.put_str_clipped(mut g, mut_x, 0u64, 2u64, "●", st(theme.ok, theme.header_bg))
         mut_x += 3u64
     }
-    let _ = terminal.put_str_clipped(mut g, mut_x, 0u64, 2u64, "◆ ", st(theme.accent, theme.header_bg))
+    let logo: terminal.Color = mix(theme.accent, theme.fg, beat * 0.55)
+    let _ = terminal.put_str_clipped(mut g, mut_x, 0u64, 2u64, "◆ ", st(logo, theme.header_bg))
     mut_x += 2u64
-    let phase: f32 = fx_pulse(app, 3600u64)
+    let phase: f32 = fx_pulse(app, 2600u64)
     mut_x = gradient_word(mut g, mut_x, 0u64, theme, "macscope", phase, theme.header_bg)
-    let ver: str = " v0.4.0 "
+    let vt: str = version_tag()
+    let ver: str = " ${vt} "
     let _ = terminal.put_str_clipped(mut g, mut_x, 0u64, ver.str_width(), ver, st(theme.dim, key_bg(theme)))
     mut_x += ver.str_width() + 2u64
     let _ = terminal.put_str_clipped(mut g, mut_x, 0u64, w.saturating_sub(mut_x), host.hostname.clone(), stb(theme.fg, theme.header_bg))
@@ -460,12 +468,12 @@ pub fn paint_header(mut g: terminal.Grid, app: App, theme: Theme, w: u64) needs 
 
     // Second line: LIVE, uptime, load, cores, battery, power, paused, rootless.
     let mut_x2: u64 = 0u64
-    let beat: f32 = fx_pulse(app, 1200u64)
     let dot: terminal.Color = mix(theme.dim, theme.ok, beat)
     let dot_st: terminal.Style = if beat > 0.7 { stb(dot, theme.header_bg) } else { st(dot, theme.header_bg) }
     let _ = terminal.put_str_clipped(mut g, mut_x2, 1u64, 1u64, "●", dot_st)
     mut_x2 += 1u64
-    let _ = terminal.put_str_clipped(mut g, mut_x2, 1u64, 6u64, " LIVE ", stb(theme.ok, theme.header_bg))
+    let live_col: terminal.Color = mix(theme.ok, theme.fg, beat * 0.45)
+    let _ = terminal.put_str_clipped(mut g, mut_x2, 1u64, 6u64, " LIVE ", stb(live_col, theme.header_bg))
     mut_x2 += 6u64
     if w >= 96u64 {
         mut_x2 = soft_pill(mut g, mut_x2, 1u64, w.saturating_sub(mut_x2), theme, "UP ${duration(host.uptime)}", theme.dim) + 1u64
@@ -606,7 +614,9 @@ pub fn paint_footer(mut g: terminal.Grid, app: App, theme: Theme, y: u64, w: u64
     match app.status_text() {
         .Some(msg) => { let _ = put_right(mut g, rx, y, right_w, msg, stb(theme.warn, theme.bg)) },
         .None => {
-            let text: str = "v0.4.0 · theme ${theme_name(app.theme_idx)} "
+            let vt2: str = version_tag()
+            let fx: str = if app.effects { "fx on" } else { "fx off" }
+            let text: str = "${vt2} · theme ${theme_name(app.theme_idx)} · ${fx} "
             let tw: u64 = text.str_width()
             if tw + 12u64 <= right_w {
                 let _ = terminal.put_str_clipped(mut g, rx, y, right_w - 12u64, text, st(theme.dim, theme.bg))
@@ -692,7 +702,7 @@ pub fn paint_help(mut g: terminal.Grid, app: App, theme: Theme, x: u64, y: u64, 
     let (ix, iy, iw, ih) = panel(mut g, px, py, pw, ph, theme, "Help · ? / Esc close", "")
     if ih < 8u64 { return }
     let mut_y: u64 = iy
-    let _ = terminal.put_str_clipped(mut g, ix, mut_y, iw, "◆ macscope  v0.4.0  ·  all-in-one macOS monitor", st(theme.dim, panel_bg(theme)))
+    let _ = terminal.put_str_clipped(mut g, ix, mut_y, iw, "◆ macscope  ${version_tag()}  ·  all-in-one macOS monitor", st(theme.dim, panel_bg(theme)))
     mut_y += 1u64
     let _ = terminal.put_str_clipped(mut g, ix, mut_y, iw, "T opens the theme picker · ? always brings you back here", st(theme.dim, panel_bg(theme)))
     mut_y += 2u64
@@ -890,7 +900,7 @@ pub fn paint_splash(mut g: terminal.Grid, app: App, theme: Theme, w: u64, h: u64
     // Wordmark and tagline.
     let wy: u64 = top + 11u64
     let wx: u64 = (w - 8u64) / 2u64
-    let phase: f32 = if app.effects { fx_pulse(app, 3600u64) } else { 0.0 }
+    let phase: f32 = if app.effects { fx_pulse(app, 2600u64) } else { 0.0 }
     let _ = gradient_word(mut g, wx, wy, theme, "macscope", phase, theme.bg)
     let tag: str = "the rootless macOS monitor · hemorrhage"
     let tx: u64 = if w > tag.str_width() { (w - tag.str_width()) / 2u64 } else { 0u64 }
