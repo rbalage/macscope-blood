@@ -11,16 +11,16 @@ Every panel, theme, key binding and collector of the original is here, rebuilt o
 
 ## Blood port vs the Rust original
 
-| | Rust + ratatui (v0.3.1) | Blood port |
-| --- | --- | --- |
-| Binary | 3.4 MB | **2.2 MB** |
-| Memory (RSS) | 19 MB | **~5 MB** |
-| Idle CPU | ~4.2% | **~1–3%** |
-| Release build | `cargo build --release` | **1.4 s** (`blood build --release`) |
-| Source | 9,290 lines Rust | **6,966 lines Blood** |
-| Tests | `cargo test` | **58 `blood test` cases** |
-| Palettes | 18 | **21** (3 Blood themes) |
-| Motion | — | **shimmer, live-dot beat, critical pulse** (`E`) |
+| | Rust + ratatui (v0.3.1) | Blood port | Δ |
+| --- | --- | --- | --- |
+| Binary | 3.4 MB | **2.2 MB** | **−35%** |
+| Memory (RSS) | 19 MB | **~5 MB** | **−74%** |
+| Idle CPU | ~4.2% | **~1% (0.8–1.3%)** | **−76%** |
+| Release build | `cargo build --release` | **1.4 s** (`blood build --release`) | — |
+| Source | 9,290 lines Rust | **6,966 lines Blood** | **−25%** |
+| Tests | `cargo test` | **58 `blood test` cases** | — |
+| Palettes | 18 | **21** (3 Blood themes) | **+17%** |
+| Motion | — | **shimmer, live-dot beat, critical pulse** (`E`) | new |
 
 Measured on a Mac Studio M4 Max with ~700 processes running.
 
@@ -36,6 +36,9 @@ Measured on a Mac Studio M4 Max with ~700 processes running.
   keycap footer and twenty-one themes, including the three Blood palettes (`blood`, `blood-moon`, `blood-ink`).
 - **Subtle motion** — a slow wordmark shimmer, a breathing live dot and a pulse on critical values;
   toggle with `E` (or `effects = false` in the config).
+- **First-run splash** — the hemorrhage drop mark asks once: **"I like it raw"** (Blood effects on) or
+  **"Cook it more"** (effects off, the leanest path). The choice is saved in
+  `~/Library/Application Support/macscope/state.json` and the app starts in the **blood** theme.
 - **Keyboard-first** — everything is one key away. `?` opens the full cheat sheet.
 - **Small and fast** — a single ~2.2 MB binary, under 1% idle CPU and ~5 MB RSS.
 
@@ -99,7 +102,7 @@ The first run creates no daemon and asks for no password. Press `?` for the keym
 
 ```toml
 refresh_ms = 1000
-theme = "sonoma"            # sonoma | sequoia | graphite | midnight | tokyo-night | catppuccin | gruvbox | nord | dracula | rose-pine | kanagawa | everforest | one-dark | solarized-dark | amoled | amoled-violet | amoled-ember | mono
+theme = "blood"             # sonoma | sequoia | graphite | midnight | tokyo-night | catppuccin | gruvbox | nord | dracula | rose-pine | kanagawa | everforest | one-dark | solarized-dark | amoled | amoled-violet | amoled-ember | mono
 chart_bg = "panel"          # panel | terminal | subtle | dark
 hide_root_processes = false
 log_level = "error"         # error | default | info | debug

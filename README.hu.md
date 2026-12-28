@@ -11,16 +11,16 @@ Az eredeti minden panelje, témája, billentyűkiosztása és gyűjtője itt van
 
 ## Blood port vs az eredeti Rust változat
 
-| | Rust + ratatui (v0.3.1) | Blood port |
-| --- | --- | --- |
-| Bináris | 3,4 MB | **2,2 MB** |
-| Memória (RSS) | 19 MB | **~5 MB** |
-| Idle CPU | ~4,2% | **~1–3%** |
-| Release build | `cargo build --release` | **1,4 s** (`blood build --release`) |
-| Forrás | 9 290 sor Rust | **6 966 sor Blood** |
-| Tesztek | `cargo test` | **58 `blood test` eset** |
-| Paletták | 18 | **21** (3 Blood téma) |
-| Mozgás | — | **shimmer, live-dot beat, kritikus pulzus** (`E`) |
+| | Rust + ratatui (v0.3.1) | Blood port | Δ |
+| --- | --- | --- | --- |
+| Bináris | 3,4 MB | **2,2 MB** | **−35%** |
+| Memória (RSS) | 19 MB | **~5 MB** | **−74%** |
+| Idle CPU | ~4,2% | **~1% (0,8–1,3%)** | **−76%** |
+| Release build | `cargo build --release` | **1,4 s** (`blood build --release`) | — |
+| Forrás | 9 290 sor Rust | **6 966 sor Blood** | **−25%** |
+| Tesztek | `cargo test` | **58 `blood test` eset** | — |
+| Paletták | 18 | **21** (3 Blood téma) | **+17%** |
+| Mozgás | — | **shimmer, live-dot beat, kritikus pulzus** (`E`) | új |
 
 Mérve: Mac Studio M4 Max, ~700 futó processzel.
 
@@ -35,6 +35,9 @@ Mérve: Mac Studio M4 Max, ~700 futó processzel.
   keycap lábléc és huszonegy téma, köztük a három Blood paletta (`blood`, `blood-moon`, `blood-ink`).
 - **Finom mozgás** — lassú wordmark shimmer, lélegző live dot és pulzus a kritikus értékeken;
   `E`-vel (vagy `effects = false` a konfigban) kikapcsolható.
+- **Első indítási splash** — a hemorrhage csepp egyszer megkérdezi: **„I like it raw"** (Blood effektek be)
+  vagy **„Cook it more"** (effektek ki, a legkisebb fogyasztás). A választ a
+  `~/Library/Application Support/macscope/state.json` tárolja; az app a **blood** témában indul.
 - **Billentyűzet-központú** — minden egy gombnyomásra. A `?` mutatja a teljes súgót.
 - **Kicsi és gyors** — egyetlen ~2,2 MB-os bináris, 1% alatti idle CPU és ~5 MB RSS.
 
@@ -98,7 +101,7 @@ Az első futás nem indít daemont és nem kér jelszót. A `?` mutatja a billen
 
 ```toml
 refresh_ms = 1000
-theme = "sonoma"            # sonoma | sequoia | graphite | midnight | tokyo-night | catppuccin | gruvbox | nord | dracula | rose-pine | kanagawa | everforest | one-dark | solarized-dark | amoled | amoled-violet | amoled-ember | mono
+theme = "blood"             # sonoma | sequoia | graphite | midnight | tokyo-night | catppuccin | gruvbox | nord | dracula | rose-pine | kanagawa | everforest | one-dark | solarized-dark | amoled | amoled-violet | amoled-ember | mono
 chart_bg = "panel"          # panel | terminal | subtle | dark
 hide_root_processes = false
 log_level = "error"         # error | default | info | debug

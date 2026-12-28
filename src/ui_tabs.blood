@@ -1265,6 +1265,10 @@ pub fn paint(mut g: terminal.Grid, app: App) needs { std.sys.Clock } {
     let w: u64 = g.cols
     let h: u64 = g.rows
     fill(mut g, 0u64, 0u64, w, h, st(theme.fg, theme.bg))
+    if app.splash {
+        paint_splash(mut g, app, theme, w, h)
+        return
+    }
     if w < 80u64 || h < 24u64 {
         paint_too_small(mut g, app, theme, w, h)
         return

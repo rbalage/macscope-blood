@@ -162,6 +162,9 @@ pub struct App {
     pub paused: bool = false,
     /// Subtle motion: wordmark shimmer, live-dot beat, critical-value pulse.
     pub effects: bool = true,
+    /// First-run splash screen (asks I like it raw / Cook it more once).
+    pub splash: bool = false,
+    pub splash_sel: u64 = 0u64,
 
     pub sys: SystemData = SystemData {},
     pub gpu: GpuData = GpuData {},
@@ -242,6 +245,9 @@ pub fn App.theme(app: App) -> Theme { theme_by_index(app.theme_idx) }
 
 pub fn App.set_tab(mut app: App, tab: Tab) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Env } {
     app.tab = tab
+    // The process table is read without argument vectors off the Processes tab;
+    // refresh at once on entry so the command column is filled immediately.
+    if tab is .Processes { app.last_refresh_ns = 0u64 }
     if tab is .Files && !app.files.has_scanned && !app.files.scanning { app.start_file_scan() }
     if tab is .Logs && app.logs.status == "starting..." { app.logs.want_restart = true }
 }
@@ -251,6 +257,7 @@ pub fn App.tick(mut app: App) -> bool needs { MacSys, procs.Procs, std.sys.Clock
     let now: u64 = std.sys.Clock.now()
     if app.paused || now < app.last_refresh_ns + app.refresh_ms * 1_000_000u64 { return false }
     app.last_refresh_ns = now
+    app.collector.with_args = app.tab is .Processes
     app.sys = app.collector.collect()
     app.push_histories()
     if app.tab is .Processes { app.clamp_process_selection() }
@@ -477,6 +484,7 @@ pub fn App.handle_key(mut app: App, code: u32, mods: u8) needs { std.sys.Clock, 
         app.running = false
         return
     }
+    if app.splash { app.handle_splash_key(code); return }
     if app.input is .Some(_) { app.handle_input_key(code); return }
     if app.modal is .Some(_) { app.handle_modal_key(code); return }
 
@@ -537,6 +545,21 @@ pub fn App.handle_key(mut app: App, code: u32, mods: u8) needs { std.sys.Clock, 
         .Logs => app.handle_logs_key(code),
         .Files => app.handle_files_key(code),
         _ => (),
+    }
+}
+
+/// First-run splash: ↑↓ / j k / 1 2 pick, Enter confirms, q quits.
+pub fn App.handle_splash_key(mut app: App, code: u32) needs { std.sys.Env, std.sys.Fs, std.sys.Clock } {
+    if code == terminal.KEY_UP || code == 'k' || code == '1' { app.splash_sel = 0u64 }
+    else if code == terminal.KEY_DOWN || code == 'j' || code == '2' { app.splash_sel = 1u64 }
+    else if code == terminal.KEY_TAB || code == ' ' { app.splash_sel = 1u64 - app.splash_sel }
+    else if code == terminal.KEY_ENTER {
+        app.effects = app.splash_sel == 0u64
+        save_state(State { version: 1u64, effects: app.effects })
+        app.splash = false
+        app.set_status(if app.effects { "I like it raw — Blood effects on" } else { "Cook it more — effects off, lean mode" })
+    } else if code == 'q' || code == terminal.KEY_ESCAPE {
+        app.running = false
     }
 }
 

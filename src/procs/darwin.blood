@@ -282,6 +282,16 @@ priv fn darwin_list_pids() -> Vec<i32> needs { DarwinPidList } fails { std.os.Er
 /// CPU, memory, threads and arguments unless this runs as root: the kernel refuses
 /// `PROC_PIDTASKINFO` and `KERN_PROCARGS2` for them.
 pub fn darwin_reading(taken_ns: u64, now_unix: i64) -> Reading needs { DarwinProcSys } fails { std.os.Errno } {
+    darwin_reading_impl(taken_ns, now_unix, true)?
+}
+
+/// The same table without argument vectors (`args` stays empty; callers fall
+/// back to `name`). Reading args costs a sysctl round-trip per process.
+pub fn darwin_reading_light(taken_ns: u64, now_unix: i64) -> Reading needs { DarwinProcSys } fails { std.os.Errno } {
+    darwin_reading_impl(taken_ns, now_unix, false)?
+}
+
+priv fn darwin_reading_impl(taken_ns: u64, now_unix: i64, with_args: bool) -> Reading needs { DarwinProcSys } fails { std.os.Errno } {
     if !(std.os.target() is .MacOs) { fail std.os.Errno { code: std.os.ENOSYS } }
     let tb: DarwinTimebase = DarwinTimebase { numer: 1, denom: 1 }
     let _ = DarwinProcSys.mach_timebase_info(mut tb)
@@ -297,7 +307,7 @@ pub fn darwin_reading(taken_ns: u64, now_unix: i64) -> Reading needs { DarwinPro
         } else if p.state is .Running {
             p.state = .Unknown
         }
-        p.args = darwin_args_of(pid)
+        if with_args { p.args = darwin_args_of(pid) }
         procs.push(p)
     }
     let boot: std.bytes.Bytes = darwin_small(CTL_KERN, KERN_BOOTTIME)

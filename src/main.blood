@@ -250,6 +250,7 @@ pub fn exec_words(words: Vec<str>) -> u8 needs { MacSys, procs.Procs, std.sys.Cl
         log_predicate: cfg.log_predicate.clone(),
         files_root: cfg.files_root.clone(),
         effects: cfg.effects,
+        effects_set: cfg.effects_set,
     }
     let app: App = App.new(cfg)
     let app: App = match c.tab {
@@ -263,6 +264,11 @@ pub fn exec_words(words: Vec<str>) -> u8 needs { MacSys, procs.Procs, std.sys.Cl
         sample_all(mut app)
         if c.dump { return write_stdout("${render_dump(app)}\n") }
         return write_stdout("${render_snapshot(app)}\n")
+    }
+    // First run: splash asks I like it raw / Cook it more; later runs restore the choice.
+    match load_state() {
+        .Some(s) => if !cfg.effects_set { app.effects = s.effects },
+        .None => { app.splash = true; app.splash_sel = 0u64 },
     }
     run_tui(mut app)
 }

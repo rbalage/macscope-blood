@@ -399,7 +399,7 @@ pub fn chart_surface(mut g: terminal.Grid, x: u64, y: u64, w: u64, h: u64, theme
 // ── header / tabs / footer ──────────────────────────────────────────────────────────────────
 
 /// A gradient wordmark: the three wordmark colours blended across the letters.
-pub fn gradient_word(mut g: terminal.Grid, x: u64, y: u64, theme: Theme, text: str, phase: f32) -> u64 {
+pub fn gradient_word(mut g: terminal.Grid, x: u64, y: u64, theme: Theme, text: str, phase: f32, bg: terminal.Color) -> u64 {
     let (c0, c1, c2): (terminal.Color, terminal.Color, terminal.Color) = wordmark_colors(theme)
     let n: u64 = std.text.char_count(text)
     let last: u64 = if n > 1u64 { n - 1u64 } else { 1u64 }
@@ -412,7 +412,7 @@ pub fn gradient_word(mut g: terminal.Grid, x: u64, y: u64, theme: Theme, text: s
         let u: f32 = u - (u.to_i64().to_f32())
         let t: f32 = 1.0 - (2.0 * u - 1.0).abs()
         let color: terminal.Color = if t < 0.5 { mix(c0, c1, t * 2.0) } else { mix(c1, c2, (t - 0.5) * 2.0) }
-        terminal.put_char(mut g, mut_x, y, ch, stb(color, theme.header_bg))
+        terminal.put_char(mut g, mut_x, y, ch, stb(color, bg))
         mut_x += 1u64
         i += 1u64
     }
@@ -434,7 +434,7 @@ pub fn paint_header(mut g: terminal.Grid, app: App, theme: Theme, w: u64) needs 
     let _ = terminal.put_str_clipped(mut g, mut_x, 0u64, 2u64, "◆ ", st(theme.accent, theme.header_bg))
     mut_x += 2u64
     let phase: f32 = fx_pulse(app, 9000u64) * 0.35
-    mut_x = gradient_word(mut g, mut_x, 0u64, theme, "macscope", phase)
+    mut_x = gradient_word(mut g, mut_x, 0u64, theme, "macscope", phase, theme.header_bg)
     let ver: str = " v0.4.0 "
     let _ = terminal.put_str_clipped(mut g, mut_x, 0u64, ver.str_width(), ver, st(theme.dim, key_bg(theme)))
     mut_x += ver.str_width() + 2u64
@@ -831,4 +831,76 @@ pub fn paint_service_detail(mut g: terminal.Grid, app: App, theme: Theme, x: u64
         if i >= ih { break }
         let _ = terminal.put_str_clipped(mut g, ix, iy + i, iw, truncate(lines[i].clone(), iw), st(theme.fg, panel_bg(theme)))
     }
+}
+
+// ── first-run splash ────────────────────────────────────────────────────────────────────────
+
+/// The hemorrhage drop mark: ten rows, twenty cells wide.
+pub const SPLASH_DROP: [str; 10] = [
+    "         ▄▄▄▄       ",
+    "        ██████      ",
+    "       ████████     ",
+    "      ██████████    ",
+    "     ████████████   ",
+    "    ██████████████  ",
+    "    ██████████████  ",
+    "     ████████████   ",
+    "      ▀████████▀    ",
+    "        ▀▀▀▀▀▀      ",
+]
+
+/// First-run splash: the drop mark, the wordmark and the two motion choices
+/// ("I like it raw" = Blood effects on, "Cook it more" = effects off).
+pub fn paint_splash(mut g: terminal.Grid, app: App, theme: Theme, w: u64, h: u64) needs { std.sys.Clock } {
+    fill(mut g, 0u64, 0u64, w, h, st(theme.fg, theme.bg))
+    if w < 66u64 || h < 24u64 {
+        let y0: u64 = if h > 7u64 { (h - 7u64) / 2u64 } else { 0u64 }
+        let x0: u64 = if w > 44u64 { (w - 44u64) / 2u64 } else { 0u64 }
+        let iw: u64 = w.saturating_sub(x0)
+        let _ = terminal.put_str_clipped(mut g, x0, y0, iw, "macscope", stb(theme.accent, theme.bg))
+        let _ = terminal.put_str_clipped(mut g, x0, y0 + 1u64, iw, "how should it run?", st(theme.dim, theme.bg))
+        let _ = terminal.put_str_clipped(mut g, x0, y0 + 2u64, iw, if app.splash_sel == 0u64 { "▸ I like it raw (Blood effects)" } else { "  I like it raw (Blood effects)" }, stb(if app.splash_sel == 0u64 { theme.accent } else { theme.fg }, theme.bg))
+        let _ = terminal.put_str_clipped(mut g, x0, y0 + 3u64, iw, if app.splash_sel == 1u64 { "▸ Cook it more (no effects)" } else { "  Cook it more (no effects)" }, stb(if app.splash_sel == 1u64 { theme.accent } else { theme.fg }, theme.bg))
+        let _ = terminal.put_str_clipped(mut g, x0, y0 + 4u64, iw, "↑↓ choose · Enter confirm", st(theme.dim, theme.bg))
+        return
+    }
+    let total: u64 = 24u64
+    let top: u64 = if h > total { (h - total) / 2u64 } else { 0u64 }
+    // Drop mark with a top-to-bottom gradient.
+    let art_w: u64 = 20u64
+    let ax: u64 = (w - art_w) / 2u64
+    for i in 0..10u64 {
+        let t: f32 = (i.to_f64() / 9.0).to_f32()
+        let c: terminal.Color = mix(lighten(theme.accent, 0.32), theme.crit, t)
+        let _ = terminal.put_str_clipped(mut g, ax, top + i, art_w, SPLASH_DROP[i], stb(c, theme.bg))
+    }
+    // Wordmark and tagline.
+    let wy: u64 = top + 11u64
+    let wx: u64 = (w - 8u64) / 2u64
+    let phase: f32 = if app.effects { fx_pulse(app, 9000u64) * 0.35 } else { 0.0 }
+    let _ = gradient_word(mut g, wx, wy, theme, "macscope", phase, theme.bg)
+    let tag: str = "the rootless macOS monitor · hemorrhage"
+    let tx: u64 = if w > tag.str_width() { (w - tag.str_width()) / 2u64 } else { 0u64 }
+    let _ = terminal.put_str_clipped(mut g, tx, wy + 1u64, w.saturating_sub(tx), tag, st(theme.dim, theme.bg))
+    // Two choices in a panel.
+    let bw: u64 = 64u64
+    let bx: u64 = (w - bw) / 2u64
+    let by: u64 = top + 14u64
+    let bh: u64 = 8u64
+    let (ix, iy, iw, ih) = panel(mut g, bx, by, bw, bh, theme, "how should it run?", "")
+    if ih < 6u64 { return }
+    let sel0: bool = app.splash_sel == 0u64
+    let sel1: bool = app.splash_sel == 1u64
+    if sel0 { fill(mut g, ix, iy, iw, 1u64, st(theme.fg, theme.selected_bg)) }
+    let p0: str = if sel0 { "▸ I like it raw" } else { "  I like it raw" }
+    let _ = terminal.put_str_clipped(mut g, ix, iy, iw, p0, stb(if sel0 { theme.accent } else { theme.fg }, if sel0 { theme.selected_bg } else { panel_bg(theme) }))
+    let _ = terminal.put_str_clipped(mut g, ix, iy + 1u64, iw, "   Blood effects on — shimmer, live-dot beat, critical pulse.", st(theme.dim, panel_bg(theme)))
+    if sel1 { fill(mut g, ix, iy + 3u64, iw, 1u64, st(theme.fg, theme.selected_bg)) }
+    let p1: str = if sel1 { "▸ Cook it more" } else { "  Cook it more" }
+    let _ = terminal.put_str_clipped(mut g, ix, iy + 3u64, iw, p1, stb(if sel1 { theme.accent } else { theme.fg }, if sel1 { theme.selected_bg } else { panel_bg(theme) }))
+    let _ = terminal.put_str_clipped(mut g, ix, iy + 4u64, iw, "   No effects — the leanest path, lowest CPU usage.", st(theme.dim, panel_bg(theme)))
+    // Hints.
+    let hint: str = "↑↓ choose · Enter confirm · 1 / 2 quick pick · E toggles later"
+    let hx: u64 = if w > hint.str_width() { (w - hint.str_width()) / 2u64 } else { 0u64 }
+    let _ = terminal.put_str_clipped(mut g, hx, by + bh + 1u64, w.saturating_sub(hx), hint, st(theme.dim, theme.bg))
 }

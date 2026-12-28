@@ -4,8 +4,10 @@ import re
 import sys
 
 
-def parse_ansi(s):
+def parse_ansi(s, cols_guess=None):
     grid = {}
+    if cols_guess is None:
+        cols_guess = [400]
     x = y = 0
     fg = (200, 200, 200)
     bg = (0, 0, 0)
@@ -61,7 +63,9 @@ def parse_ansi(s):
                         grid[(x, y)] = (last, fg, bg, bold)
                         x += 1
                 elif cmd == "K":
-                    pass
+                    # erase from the cursor to the end of the line with the current background
+                    for k in range(x, cols_guess[0]):
+                        grid[(k, y)] = (" ", fg, bg, False)
                 elif cmd in ("l", "h"):
                     pass
                 continue
@@ -89,7 +93,7 @@ def main():
     cw, ch = 10, 21
     scale = 2
     s = open(src, "rb").read().decode("utf-8", "replace")
-    grid = parse_ansi(s)
+    grid = parse_ansi(s, [cols])
     from PIL import Image, ImageDraw, ImageFont
 
     W, H = cols * cw, rows * ch

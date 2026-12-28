@@ -1,17 +1,17 @@
 :root {
-  --bg: #06070b;
-  --bg-2: #0a0c12;
-  --fg: #eef2f8;
-  --muted: #98a2b3;
-  --muted-2: #687385;
+  --bg: #070708;
+  --bg-2: #0e0a0b;
+  --fg: #f6f0ec;
+  --muted: #ab9e9a;
+  --muted-2: #7a6763;
   --line: rgba(255, 255, 255, 0.085);
   --line-soft: rgba(255, 255, 255, 0.055);
-  --blue: #0a84ff;
-  --cyan: #64d2ff;
-  --purple: #bf5af2;
-  --green: #30d158;
-  --orange: #ff9f0a;
-  --pink: #ff375f;
+  --blue: #ff4057;
+  --cyan: #ff8a9a;
+  --purple: #c8192f;
+  --green: #5fd38d;
+  --orange: #ffb86b;
+  --pink: #ff6b7d;
   --radius: 24px;
   --mono: "SF Mono", "Menlo", "Monaco", ui-monospace, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -26,9 +26,9 @@ body {
   min-height: 100vh;
   overflow-x: hidden;
   background:
-    radial-gradient(1200px 700px at 12% -8%, rgba(10, 132, 255, 0.22), transparent 58%),
-    radial-gradient(1000px 680px at 92% 4%, rgba(191, 90, 242, 0.16), transparent 62%),
-    radial-gradient(900px 600px at 55% 112%, rgba(100, 210, 255, 0.09), transparent 62%),
+    radial-gradient(1200px 700px at 12% -8%, rgba(255, 64, 87, 0.22), transparent 58%),
+    radial-gradient(1000px 680px at 92% 4%, rgba(200, 25, 47, 0.16), transparent 62%),
+    radial-gradient(900px 600px at 55% 112%, rgba(255, 138, 154, 0.09), transparent 62%),
     var(--bg);
   color: var(--fg);
   font-family: var(--sans);
@@ -59,7 +59,7 @@ body::before {
   mix-blend-mode: overlay;
 }
 
-::selection { background: rgba(10, 132, 255, 0.45); color: #fff; }
+::selection { background: rgba(255, 64, 87, 0.45); color: #fff; }
 
 a { color: inherit; }
 
@@ -119,7 +119,14 @@ kbd {
 .brand-mark {
   font-size: 15px;
   color: var(--cyan);
-  text-shadow: 0 0 18px rgba(100, 210, 255, 0.65);
+  text-shadow: 0 0 18px rgba(255, 138, 154, 0.65);
+}
+
+.brand-logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  box-shadow: 0 0 18px rgba(255, 64, 87, 0.45);
 }
 
 .nav-links {
@@ -176,13 +183,13 @@ kbd {
 
 .btn-primary {
   color: #fff;
-  background: linear-gradient(135deg, #0a84ff 0%, #5c6cff 48%, #bf5af2 100%);
-  box-shadow: 0 10px 30px rgba(10, 132, 255, 0.35), 0 4px 12px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  background: linear-gradient(135deg, #ff4057 0%, #ff2d4b 48%, #c8192f 100%);
+  box-shadow: 0 10px 30px rgba(255, 64, 87, 0.35), 0 4px 12px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .btn-primary:hover {
   transform: translateY(-2px);
-  box-shadow: 0 16px 42px rgba(10, 132, 255, 0.42), 0 6px 16px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  box-shadow: 0 16px 42px rgba(255, 64, 87, 0.42), 0 6px 16px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
 .btn-ghost {
@@ -243,7 +250,7 @@ h1 {
 }
 
 .gradient-text {
-  background: linear-gradient(98deg, #64d2ff 0%, #0a84ff 38%, #bf5af2 74%, #ff375f 108%);
+  background: linear-gradient(98deg, #ff8a9a 0%, #ff4057 38%, #c8192f 74%, #ff6b7d 108%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -305,8 +312,8 @@ h1 {
   position: absolute;
   inset: -8% -12% -16%;
   background:
-    radial-gradient(ellipse at 52% 48%, rgba(10, 132, 255, 0.26), transparent 58%),
-    radial-gradient(ellipse at 70% 60%, rgba(191, 90, 242, 0.18), transparent 55%);
+    radial-gradient(ellipse at 52% 48%, rgba(255, 64, 87, 0.26), transparent 58%),
+    radial-gradient(ellipse at 70% 60%, rgba(200, 25, 47, 0.18), transparent 55%);
   filter: blur(46px);
   pointer-events: none;
 }
@@ -453,9 +460,9 @@ h2 {
 
 .screen-tab.active {
   color: #fff;
-  border-color: rgba(100, 210, 255, 0.35);
-  background: linear-gradient(135deg, rgba(10, 132, 255, 0.32), rgba(191, 90, 242, 0.22));
-  box-shadow: 0 0 26px rgba(10, 132, 255, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 138, 154, 0.35);
+  background: linear-gradient(135deg, rgba(255, 64, 87, 0.32), rgba(200, 25, 47, 0.22));
+  box-shadow: 0 0 26px rgba(255, 64, 87, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .screen-stage {
@@ -466,7 +473,7 @@ h2 {
 .screen-aura {
   position: absolute;
   inset: 6% 8% -4%;
-  background: radial-gradient(ellipse at 50% 45%, rgba(10, 132, 255, 0.22), rgba(191, 90, 242, 0.08) 42%, transparent 70%);
+  background: radial-gradient(ellipse at 50% 45%, rgba(255, 64, 87, 0.22), rgba(200, 25, 47, 0.08) 42%, transparent 70%);
   filter: blur(56px);
   pointer-events: none;
 }
@@ -519,9 +526,9 @@ h2 {
   opacity: 0.75;
 }
 
-.card-blue::before { background: radial-gradient(closest-side, rgba(10, 132, 255, 0.22), transparent); }
-.card-purple::before { background: radial-gradient(closest-side, rgba(191, 90, 242, 0.2), transparent); }
-.card-teal::before { background: radial-gradient(closest-side, rgba(100, 210, 255, 0.18), transparent); }
+.card-blue::before { background: radial-gradient(closest-side, rgba(255, 64, 87, 0.22), transparent); }
+.card-purple::before { background: radial-gradient(closest-side, rgba(200, 25, 47, 0.2), transparent); }
+.card-teal::before { background: radial-gradient(closest-side, rgba(255, 138, 154, 0.18), transparent); }
 .card-orange::before { background: radial-gradient(closest-side, rgba(255, 159, 10, 0.18), transparent); }
 
 .card:hover {
@@ -675,7 +682,7 @@ h2 {
 
 .split-copy p { max-width: 590px; }
 
-.split-copy a { color: var(--cyan); text-decoration-color: rgba(100, 210, 255, 0.35); text-underline-offset: 3px; }
+.split-copy a { color: var(--cyan); text-decoration-color: rgba(255, 138, 154, 0.35); text-underline-offset: 3px; }
 
 .compare { position: relative; }
 
@@ -823,8 +830,8 @@ h2 {
   border: 1px solid var(--line);
   border-radius: 30px;
   background:
-    radial-gradient(700px 340px at 12% 0%, rgba(10, 132, 255, 0.18), transparent 62%),
-    radial-gradient(600px 320px at 88% 100%, rgba(191, 90, 242, 0.13), transparent 65%),
+    radial-gradient(700px 340px at 12% 0%, rgba(255, 64, 87, 0.18), transparent 62%),
+    radial-gradient(600px 320px at 88% 100%, rgba(200, 25, 47, 0.13), transparent 65%),
     linear-gradient(160deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.012));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
@@ -1076,4 +1083,11 @@ footer {
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.04);
   color: var(--fg);
+}
+
+.blood-table td.delta {
+  color: var(--green);
+  font-family: var(--mono);
+  font-weight: 650;
+  white-space: nowrap;
 }

@@ -1,0 +1,37 @@
+/// First-run state: the splash screen asks once for the effects preference and
+/// stores the answer in `state.json` next to the config.
+namespace macscope
+
+@derive(std.Json)
+pub struct State {
+    pub version: u64 = 1u64,
+    pub effects: bool = true,
+}
+
+pub fn state_path() -> str needs { std.sys.Env } {
+    "${config_dir()}/state.json"
+}
+
+/// `None` means this is the first launch (no state file yet).
+pub fn load_state() -> Option<State> needs { std.sys.Env, std.sys.Fs } {
+    let text: str = try { std.sys.Fs.read_text(state_path())? } catch {
+        std.sys.IoError { .. } => return .None,
+        std.Malformed { .. } => return .None,
+    }
+    try { .Some(std.json.decode<State>(text)?) } catch { std.json.Bad { .. } => .None }
+}
+
+pub fn save_state(s: State) needs { std.sys.Env, std.sys.Fs } {
+    let text: str = std.json.encode(s)
+    let _ = try { std.sys.Fs.make_dir_all(config_dir())?; true } catch { std.sys.IoError { .. } => false }
+    let _ = try { std.sys.write_text(state_path(), text)?; true } catch { std.sys.IoError { .. } => false }
+}
+
+test "state json round-trips" {
+    let raw: str = std.json.encode(State { version: 1u64, effects: false })
+    let back: Option<State> = try { .Some(std.json.decode<State>(raw)?) } catch { std.json.Bad { .. } => .None }
+    match back {
+        .Some(s) => assert s.effects == false && s.version == 1u64,
+        .None => assert false,
+    }
+}

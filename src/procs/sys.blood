@@ -6,6 +6,9 @@ namespace macscope.procs
 pub service Procs {
     /// One reading of every process this user can see.
     fn read() -> Reading fails { std.sys.IoError };
+    /// The same reading without argument vectors: about twice as fast, for tabs
+    /// that only show names.
+    fn read_light() -> Reading fails { std.sys.IoError };
     /// Every known uid's name.
     fn users() -> Map<u64, str>;
     /// Sends `sig` to `pid`; `EPERM` and `ESRCH` come back as they are.
@@ -22,6 +25,14 @@ pub layer SystemProcs: Procs needs { std.sys.Fs, std.sys.Clock, std.sys.Process,
         let now: i64 = std.sys.Clock.wall().ns / 1_000_000_000
         match std.os.target() {
             .MacOs => try { darwin_reading(taken, now)? } catch { std.os.Errno { code } => fail std.sys.io_of(code, "sysctl(KERN_PROC_ALL)") },
+            _ => fail std.sys.io_of(std.os.ENOSYS, "process table"),
+        }
+    }
+    fn read_light() -> Reading fails { std.sys.IoError } {
+        let taken: u64 = std.sys.Clock.now()
+        let now: i64 = std.sys.Clock.wall().ns / 1_000_000_000
+        match std.os.target() {
+            .MacOs => try { darwin_reading_light(taken, now)? } catch { std.os.Errno { code } => fail std.sys.io_of(code, "sysctl(KERN_PROC_ALL)") },
             _ => fail std.sys.io_of(std.os.ENOSYS, "process table"),
         }
     }

@@ -136,6 +136,15 @@ pub struct SystemCollector {
     procs_prev: Option<procs.Reading>,
     users: Map<u64, str>,
     boot_unix: u64,
+    /// Whether the next process read also pulls argument vectors (Processes tab only).
+    with_args: bool,
+    last_disk_ns: u64,
+    disk_read_bps: f64,
+    disk_write_bps: f64,
+    last_disks_ns: u64,
+    disks: Vec<DiskInfo>,
+    last_net_ns: u64,
+    nets: Vec<NetInfo>,
 }
 
 pub fn SystemCollector.new(hide_root: bool) -> SystemCollector needs { MacSys, procs.Procs, std.sys.Clock, std.sys.Process } {
@@ -160,10 +169,13 @@ pub fn SystemCollector.new(hide_root: bool) -> SystemCollector needs { MacSys, p
     let _ = MacSys.vm_stats(mut vm)
     let boot_unix: u64 = std.sys.Clock.wall().ns.to_u64() / 1_000_000_000u64 - MacSys.uptime()
     let io0: (u64, u64) = disk_io_totals()
+    let now0: u64 = std.sys.Clock.now()
     SystemCollector {
-        host, hide_root, last_ns: std.sys.Clock.now(), tick: 0u64, ncpu, mem_total,
+        host, hide_root, last_ns: now0, tick: 0u64, ncpu, mem_total,
         cpu_prev, cpu_cur, net_prev: Map.new(), disk_io_prev: io0, vm,
         mem_pressure: 1u8, procs_prev: .None, users, boot_unix,
+        with_args: true, last_disk_ns: now0, disk_read_bps: 0.0, disk_write_bps: 0.0,
+        last_disks_ns: 0u64, disks: [], last_net_ns: now0, nets: [],
     }
 }
 
@@ -207,13 +219,31 @@ pub fn SystemCollector.collect(mut c: SystemCollector) -> SystemData needs { Mac
     // Processes.
     let processes: Vec<ProcRow> = c.collect_processes()
 
-    // Disks, network, disk I/O.
-    let (read_total, write_total): (u64, u64) = disk_io_totals()
-    let read_bps: f64 = if read_total > c.disk_io_prev.0 { (read_total - c.disk_io_prev.0).to_f64() / elapsed } else { 0.0 }
-    let write_bps: f64 = if write_total > c.disk_io_prev.1 { (write_total - c.disk_io_prev.1).to_f64() / elapsed } else { 0.0 }
-    c.disk_io_prev = (read_total, write_total)
-    let disks: Vec<DiskInfo> = collect_disks(read_total, write_total, read_bps, write_bps)
-    let nets: Vec<NetInfo> = c.collect_nets(elapsed)
+    // Disk I/O comes from `ioreg` (~15 ms): sample every 2 s and reuse the rate between
+    // samples; the mount table (`df`, ~3 ms) only changes slowly, so it runs every 5 s.
+    if now >= c.last_disk_ns + 2_000_000_000u64 {
+        let (rt, wt): (u64, u64) = disk_io_totals()
+        let dt: f64 = if now > c.last_disk_ns { (now - c.last_disk_ns).to_f64() / 1_000_000_000.0 } else { elapsed }
+        let dt: f64 = if dt < 0.05 { 0.05 } else { dt }
+        c.disk_read_bps = if rt > c.disk_io_prev.0 { (rt - c.disk_io_prev.0).to_f64() / dt } else { 0.0 }
+        c.disk_write_bps = if wt > c.disk_io_prev.1 { (wt - c.disk_io_prev.1).to_f64() / dt } else { 0.0 }
+        c.disk_io_prev = (rt, wt)
+        c.last_disk_ns = now
+        for d in mut c.disks { d.read_bps = c.disk_read_bps; d.write_bps = c.disk_write_bps }
+    }
+    if now >= c.last_disks_ns + 5_000_000_000u64 {
+        c.disks = collect_disks(c.disk_io_prev.0, c.disk_io_prev.1, c.disk_read_bps, c.disk_write_bps)
+        c.last_disks_ns = now
+    }
+    let disks: Vec<DiskInfo> = c.disks.clone()
+    // Network counters (`netstat`, ~4 ms) every 2 s, rates over the real interval.
+    if now >= c.last_net_ns + 2_000_000_000u64 {
+        let dt: f64 = if now > c.last_net_ns { (now - c.last_net_ns).to_f64() / 1_000_000_000.0 } else { elapsed }
+        let dt: f64 = if dt < 0.05 { 0.05 } else { dt }
+        c.nets = c.collect_nets(dt)
+        c.last_net_ns = now
+    }
+    let nets: Vec<NetInfo> = c.nets.clone()
 
     SystemData {
         host, cpu: CpuInfo { global, frequency_mhz: 0u64 }, cores, mem, disks, nets,
@@ -243,7 +273,9 @@ priv fn SystemCollector.mem_info(c: SystemCollector) -> MemInfo needs { MacSys }
 }
 
 priv fn SystemCollector.collect_processes(mut c: SystemCollector) -> Vec<ProcRow> needs { procs.Procs } {
-    let cur: procs.Reading = try { procs.Procs.read()? } catch { std.sys.IoError { .. } => return [] }
+    let cur: procs.Reading = try {
+        if c.with_args { procs.Procs.read()? } else { procs.Procs.read_light()? }
+    } catch { std.sys.IoError { .. } => return [] }
     let rows: Vec<procs.Row> = match c.procs_prev {
         .Some(prev) => procs.rows_of(prev, cur.clone(), c.users.clone()),
         .None => procs.rows_of(cur.clone(), cur.clone(), c.users.clone()),

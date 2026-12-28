@@ -165,3 +165,32 @@ test "effects toggle and blood themes render" {
         assert a.text().contains("blood-ink")
     }
 }
+
+test "first run splash offers raw and cooked" {
+    provide { MacSys, procs.SystemProcs, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio } {
+        let app: App = App.new(Config {})
+        app.splash = true
+        let a: tui.TestApp<u8> = test_app(120u16, 36u16)
+        let _ = draw_app(mut a, app)
+        let text: str = a.text()
+        assert text.contains("I like it raw")
+        assert text.contains("Cook it more")
+        assert text.contains("hemorrhage")
+        app.handle_key(terminal.KEY_DOWN, 0u8)
+        assert app.splash_sel == 1u64
+        app.handle_key(terminal.KEY_UP, 0u8)
+        assert app.splash_sel == 0u64
+        app.handle_key('2', 0u8)
+        assert app.splash_sel == 1u64
+        app.handle_key('1', 0u8)
+        assert app.splash_sel == 0u64
+        assert app.splash
+    }
+}
+
+test "default config starts in the blood theme" {
+    let cfg: Config = Config {}
+    assert cfg.theme == "blood"
+    assert theme_index_by_name(cfg.theme.clone()) == 18u64
+    assert !cfg.effects_set
+}
