@@ -39,7 +39,7 @@ Az eredeti minden panelje, témája, billentyűkiosztása és gyűjtője itt van
 | Idle CPU | ~4,2% | **~1% (0,8–1,3%)** | **−76%** |
 | Release build | `cargo build --release` | **1,4 s** (`blood build --release`) | — |
 | Forrás | 9 290 sor Rust | **6 966 sor Blood** | **−25%** |
-| Tesztek | `cargo test` | **61 `blood test` eset** | — |
+| Tesztek | `cargo test` | **62 `blood test` eset** | — |
 | Paletták | 18 | **21** (3 Blood téma) | **+17%** |
 | Mozgás | — | **shimmer, live-dot beat, kritikus pulzus** (`E`) | új |
 
@@ -197,7 +197,7 @@ macscope --dump | jq .        # JSON diagnosztika
 
 ```bash
 blood check                         # a teljes csomag típusellenőrzése
-blood test                          # 61 teszt (formázás, konfig, gyűjtők, headless UI renderelés)
+blood test                          # 62 teszt (formázás, konfig, gyűjtők, headless UI renderelés)
 blood build --release -o macscope   # ~1,4 s-os release build
 ```
 

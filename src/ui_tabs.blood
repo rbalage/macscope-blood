@@ -95,18 +95,19 @@ pub fn max_u64(a: u64, b: u64) -> u64 { if a > b { a } else { b } }
 pub fn paint_kpi_card(mut g: terminal.Grid, x: u64, y: u64, w: u64, h: u64, theme: Theme, title: str, value: str, subtitle: str, hist: [u64], max: u64, low: terminal.Color, high: terminal.Color, muted: bool, alert: bool, beat: f32) {
     if w < 8u64 || h < 3u64 { return }
     fill(mut g, x, y, w, h, st(theme.fg, panel_bg(theme)))
-    terminal.draw_box(mut g, terminal.rect(x, y, w, h), terminal.Border.Rounded, st(theme.border, panel_bg(theme)))
+    let frame: terminal.Color = if alert { mix(theme.border, theme.crit, beat) } else { theme.border }
+    terminal.draw_box(mut g, terminal.rect(x, y, w, h), terminal.Border.Rounded, st(frame, panel_bg(theme)))
     let ix: u64 = x + 1u64
     let iy: u64 = y + 1u64
     let iw: u64 = w - 2u64
     let ih: u64 = h - 2u64
-    let dot_color: terminal.Color = if muted { theme.dim } else { high }
+    let dot_color: terminal.Color = if muted { theme.dim } else if alert { mix(high, theme.fg, beat * 0.6) } else { high }
     let _ = terminal.put_str_clipped(mut g, ix, iy, 2u64, "● ", st(dot_color, panel_bg(theme)))
     let _ = terminal.put_str_clipped(mut g, ix + 2u64, iy, iw.saturating_sub(2u64), "${title} ", stb(theme.accent, panel_bg(theme)))
     let vw: u64 = value.str_width()
     if vw + 4u64 < iw {
         // Critical values breathe between the alert colour and a lighter tint.
-        let vcolor: terminal.Color = if muted { theme.dim } else if alert { mix(theme.crit, lighten(theme.crit, 0.55), beat) } else { high }
+        let vcolor: terminal.Color = if muted { theme.dim } else if alert { mix(theme.crit, lighten(theme.crit, 0.7), beat) } else { high }
         let _ = terminal.put_str_clipped(mut g, ix + iw - vw, iy, vw, value, stb(vcolor, panel_bg(theme)))
     }
     if ih >= 2u64 {

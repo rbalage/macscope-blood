@@ -398,20 +398,32 @@ pub fn chart_surface(mut g: terminal.Grid, x: u64, y: u64, w: u64, h: u64, theme
 
 // ── header / tabs / footer ──────────────────────────────────────────────────────────────────
 
-/// A gradient wordmark: the three wordmark colours blended across the letters.
+/// A glint that travels across the wordmark: 1.0 at the swept letter, 0 elsewhere.
+/// `phase` runs 0..1 (`fx_pulse`): 0 = before the first letter, 0.5 = middle.
+/// How strongly letter `i` of `n` catches the glint at `phase` (0..1): 1.0 at the
+/// swept letter, falling off smoothly over ~2 letters.
+pub fn glint_k(i: u64, n: u64, phase: f32) -> f32 {
+    let sweep: f32 = phase * (n.to_f64().to_f32() + 4.0) - 2.0
+    let d: f32 = (i.to_f64().to_f32() - sweep).abs()
+    let k0: f32 = if d < 2.4 { 1.0 - d / 2.4 } else { 0.0 }
+    k0 * k0
+}
+
+/// A gradient wordmark with a soft glint that travels across the letters.
+/// `phase` runs 0..1 (`fx_pulse`): 0 = just before the first letter, 0.5 = middle.
 pub fn gradient_word(mut g: terminal.Grid, x: u64, y: u64, theme: Theme, text: str, phase: f32, bg: terminal.Color) -> u64 {
     let (c0, c1, c2): (terminal.Color, terminal.Color, terminal.Color) = wordmark_colors(theme)
     let n: u64 = std.text.char_count(text)
     let last: u64 = if n > 1u64 { n - 1u64 } else { 1u64 }
+    let glint: terminal.Color = mix(c0, theme.fg, 0.88)
     let mut_x: u64 = x
     let i: u64 = 0u64
     for ch in text.chars() {
         let base: f32 = (i.to_f64() / last.to_f64()).to_f32()
-        // Ping-pong the gradient position so the shimmer slides back and forth.
-        let u: f32 = base + phase
-        let u: f32 = u - (u.to_i64().to_f32())
-        let t: f32 = 1.0 - (2.0 * u - 1.0).abs()
+        let t: f32 = 1.0 - (2.0 * base - 1.0).abs()
         let color: terminal.Color = if t < 0.5 { mix(c0, c1, t * 2.0) } else { mix(c1, c2, (t - 0.5) * 2.0) }
+        // The glint: a soft highlight that follows the sweep position.
+        let color: terminal.Color = mix(color, glint, glint_k(i, n, phase) * 0.92)
         terminal.put_char(mut g, mut_x, y, ch, stb(color, bg))
         mut_x += 1u64
         i += 1u64
@@ -433,7 +445,7 @@ pub fn paint_header(mut g: terminal.Grid, app: App, theme: Theme, w: u64) needs 
     }
     let _ = terminal.put_str_clipped(mut g, mut_x, 0u64, 2u64, "◆ ", st(theme.accent, theme.header_bg))
     mut_x += 2u64
-    let phase: f32 = fx_pulse(app, 9000u64) * 0.35
+    let phase: f32 = fx_pulse(app, 3600u64)
     mut_x = gradient_word(mut g, mut_x, 0u64, theme, "macscope", phase, theme.header_bg)
     let ver: str = " v0.4.0 "
     let _ = terminal.put_str_clipped(mut g, mut_x, 0u64, ver.str_width(), ver, st(theme.dim, key_bg(theme)))
@@ -448,9 +460,10 @@ pub fn paint_header(mut g: terminal.Grid, app: App, theme: Theme, w: u64) needs 
 
     // Second line: LIVE, uptime, load, cores, battery, power, paused, rootless.
     let mut_x2: u64 = 0u64
-    let beat: f32 = fx_pulse(app, 1400u64)
+    let beat: f32 = fx_pulse(app, 1200u64)
     let dot: terminal.Color = mix(theme.dim, theme.ok, beat)
-    let _ = terminal.put_str_clipped(mut g, mut_x2, 1u64, 1u64, "●", st(dot, theme.header_bg))
+    let dot_st: terminal.Style = if beat > 0.7 { stb(dot, theme.header_bg) } else { st(dot, theme.header_bg) }
+    let _ = terminal.put_str_clipped(mut g, mut_x2, 1u64, 1u64, "●", dot_st)
     mut_x2 += 1u64
     let _ = terminal.put_str_clipped(mut g, mut_x2, 1u64, 6u64, " LIVE ", stb(theme.ok, theme.header_bg))
     mut_x2 += 6u64
@@ -877,7 +890,7 @@ pub fn paint_splash(mut g: terminal.Grid, app: App, theme: Theme, w: u64, h: u64
     // Wordmark and tagline.
     let wy: u64 = top + 11u64
     let wx: u64 = (w - 8u64) / 2u64
-    let phase: f32 = if app.effects { fx_pulse(app, 9000u64) * 0.35 } else { 0.0 }
+    let phase: f32 = if app.effects { fx_pulse(app, 3600u64) } else { 0.0 }
     let _ = gradient_word(mut g, wx, wy, theme, "macscope", phase, theme.bg)
     let tag: str = "the rootless macOS monitor · hemorrhage"
     let tx: u64 = if w > tag.str_width() { (w - tag.str_width()) / 2u64 } else { 0u64 }

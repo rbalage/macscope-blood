@@ -194,3 +194,11 @@ test "default config starts in the blood theme" {
     assert theme_index_by_name(cfg.theme.clone()) == 18u64
     assert !cfg.effects_set
 }
+
+test "wordmark glint travels across the letters" {
+    let n: u64 = 8u64
+    assert glint_k(4u64, n, 0.5).to_f64() > 0.95
+    assert glint_k(0u64, n, 0.0).to_f64() < 0.1
+    assert glint_k(4u64, n, 0.0).to_f64() < 0.05
+    assert glint_k(1u64, n, 0.25).to_f64() > 0.4
+}
