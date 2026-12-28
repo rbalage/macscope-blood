@@ -14,8 +14,8 @@ Az eredeti minden panelje, témája, billentyűkiosztása és gyűjtője itt van
 | | Rust + ratatui (v0.3.1) | Blood port |
 | --- | --- | --- |
 | Bináris | 3,4 MB | **2,2 MB** |
-| Memória (RSS) | 19 MB | **4,5 MB** |
-| Idle CPU | ~4,2% | **~2,8%** |
+| Memória (RSS) | 19 MB | **~5 MB** |
+| Idle CPU | ~4,2% | **~1–3%** |
 | Release build | `cargo build --release` | **1,4 s** (`blood build --release`) |
 | Forrás | 9 290 sor Rust | **6 966 sor Blood** |
 | Tesztek | `cargo test` | **58 `blood test` eset** |

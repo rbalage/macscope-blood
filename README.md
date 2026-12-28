@@ -14,8 +14,8 @@ Every panel, theme, key binding and collector of the original is here, rebuilt o
 | | Rust + ratatui (v0.3.1) | Blood port |
 | --- | --- | --- |
 | Binary | 3.4 MB | **2.2 MB** |
-| Memory (RSS) | 19 MB | **4.5 MB** |
-| Idle CPU | ~4.2% | **~2.8%** |
+| Memory (RSS) | 19 MB | **~5 MB** |
+| Idle CPU | ~4.2% | **~1–3%** |
 | Release build | `cargo build --release` | **1.4 s** (`blood build --release`) |
 | Source | 9,290 lines Rust | **6,966 lines Blood** |
 | Tests | `cargo test` | **58 `blood test` cases** |
