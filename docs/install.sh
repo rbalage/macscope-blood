@@ -47,4 +47,23 @@ case ":$PATH:" in
   *) echo "macscope: add $BIN_DIR to your PATH ->  export PATH=\"$BIN_DIR:\$PATH\"" ;;
 esac
 
+# 5. Make sure `macscope` on PATH is the Blood build we just installed.
+RESOLVED="$(command -v macscope 2>/dev/null || true)"
+if [ -n "$RESOLVED" ] && [ "$RESOLVED" != "$BIN_DIR/macscope" ]; then
+  echo ""
+  echo "macscope: WARNING — '$RESOLVED' comes first on your PATH and is a different build."
+  case "$RESOLVED" in
+    /opt/homebrew/*|/usr/local/bin/*|/usr/local/Cellar/*|/opt/homebrew/Cellar/*)
+      if command -v brew >/dev/null 2>&1; then
+        echo "macscope: that is the old Homebrew (Rust) version. Remove it with:"
+        echo "            brew uninstall macscope"
+      fi
+      ;;
+  esac
+  echo "macscope: or put $BIN_DIR first:  export PATH=\"$BIN_DIR:\$PATH\""
+  echo "macscope: installed build is $("$BIN_DIR/macscope" --version) ($BIN_DIR/macscope)"
+else
+  echo "macscope: ready -> $("$BIN_DIR/macscope" --version) at $BIN_DIR/macscope"
+fi
+
 "$BIN_DIR/macscope" --version
