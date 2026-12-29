@@ -23,6 +23,7 @@
   <img alt="Rust → Blood" src="https://img.shields.io/badge/Rust%20%E2%86%92%20Blood-2.2%20MB%20%C2%B7%20%E2%88%9235%25%20binary-ff4057?style=flat-square">
   <img alt="21 téma" src="https://img.shields.io/badge/themes-21%20palettes-c8192f?style=flat-square">
   <a href="https://github.com/rbalage/macscope-blood/releases"><img alt="letöltések" src="https://img.shields.io/github/downloads/rbalage/macscope-blood/total?style=flat-square&color=c8192f"></a>
+  <img alt="Written in Blood" src="https://raw.githubusercontent.com/build-on-blood/brand-kit/main/bob-brand-kit/badges/written-in-blood.svg">
 </p>
 
 </div>
