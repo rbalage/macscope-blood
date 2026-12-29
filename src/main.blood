@@ -5,7 +5,7 @@
 /// `--snapshot` / `--dump`.
 namespace macscope
 
-pub const VERSION: str = "0.4.1"
+pub const VERSION: str = "0.4.2"
 
 @derive(cli.Command)
 pub struct Cli {
@@ -133,6 +133,23 @@ pub fn render_dump(app: App) -> str {
     std.json.format_pretty(raw.clone()) ?? raw
 }
 
+/// One decoded terminal event: keys go to the app, a window resize goes to the
+/// runtime (`route_event` resizes the grid and forgets the encoder for a full
+/// repaint). Returns `true` when the frame needs redrawing.
+pub fn apply_event(mut rt: tui.Runtime<u8>, mut app: App, ev: terminal.Event) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Env, MacSys, procs.Procs } {
+    match ev {
+        terminal.Event.Key { code, mods, .. } => {
+            app.handle_key(code, mods)
+            true
+        },
+        terminal.Event.Resize { .. } => {
+            let _ = rt.route_event(ev)
+            true
+        },
+        _ => false,
+    }
+}
+
 /// The interactive session.
 pub fn run_tui(mut app: App) -> u8 needs { MacSys, procs.Procs, std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, terminal.HostSys, std.os.Libc, std.os.ExitCleanup } {
     let cfg: tui.RunConfig = tui_config()
@@ -203,14 +220,7 @@ pub fn run_tui(mut app: App) -> u8 needs { MacSys, procs.Procs, std.sys.Stdio, s
         events.clear()
         rt.step_host_bytes(slice, is_report, host.now(), mut events)
         for i in 0..events.len() {
-            match events[i] {
-                terminal.Event.Key { code, mods, .. } => {
-                    app.handle_key(code, mods)
-                    dirty = true
-                },
-                terminal.Event.Resize { .. } => { dirty = true },
-                _ => (),
-            }
+            if apply_event(mut rt, mut app, events[i]) { dirty = true }
         }
     }
     stream_close(move stream)

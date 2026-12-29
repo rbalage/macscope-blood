@@ -39,7 +39,7 @@ macscope is a [Blood](https://blood-lang.org) rewrite of [rbalage/macscope](http
 | Idle CPU | ~4.2% | **~1% (0.8–1.3%)** | **−76%** |
 | Release build | `cargo build --release` | **1.4 s** (`blood build --release`) | — |
 | Source | 9,290 lines Rust | **6,966 lines Blood** | **−25%** |
-| Tests | `cargo test` | **62 `blood test` cases** | — |
+| Tests | `cargo test` | **63 `blood test` cases** | — |
 | Palettes | 18 | **21** (3 Blood themes) | **+17%** |
 | Motion | — | **shimmer, live-dot beat, critical pulse** (`E`) | new |
 
@@ -197,7 +197,7 @@ macscope --dump | jq .        # JSON diagnostics
 
 ```bash
 blood check                         # type-check the whole package
-blood test                          # 62 tests (formatting, config, collectors, headless UI renders)
+blood test                          # 63 tests (formatting, config, collectors, headless UI renders)
 blood build --release -o macscope   # ~1.4 s release build
 ```
 

@@ -1,7 +1,7 @@
 /// `macscope`: a rootless, btop-style TUI system monitor for macOS, written in Blood.
 Package {
     name: "macscope"
-    version: "0.4.0"
+    version: "0.4.2"
     entry: "macscope.main"
     deps: [
         Dep { name: "terminal", source: .Blood, caps: [.Env], allow_ffi: true }
