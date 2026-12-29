@@ -1,141 +1,187 @@
+/* macscope product page — copy feedback, panel tabs, theme preview */
 (() => {
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const image = document.getElementById("screen-image");
-  const caption = document.getElementById("screen-caption");
-  const tabs = [...document.querySelectorAll(".screen-tab")];
-  const preloaded = new Map();
+  "use strict";
 
-  const preload = (src) => {
-    if (!preloaded.has(src)) {
-      const img = new Image();
-      img.src = src;
-      preloaded.set(src, img);
-    }
+  const reduceQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
+  const status = document.getElementById("copy-status");
+  const announcers = new WeakMap();
+
+  /* ---------- Copy buttons ---------- */
+  const legacyCopy = (text) => {
+    const helper = document.createElement("textarea");
+    helper.value = text;
+    helper.setAttribute("readonly", "");
+    helper.style.position = "fixed";
+    helper.style.top = "0";
+    helper.style.left = "0";
+    helper.style.opacity = "0";
+    document.body.appendChild(helper);
+    helper.select();
+    const ok = document.execCommand("copy");
+    helper.remove();
+    if (!ok) throw new Error("copy failed");
   };
 
-  const select = (tab) => {
-    if (tab.classList.contains("active")) return;
-    tabs.forEach((item) => {
-      item.classList.toggle("active", item === tab);
-      item.setAttribute("aria-selected", item === tab ? "true" : "false");
-    });
-    const src = tab.dataset.image;
-    const nextCaption = tab.dataset.caption || "";
-    const swap = () => {
-      image.src = src;
-      image.alt = tab.textContent.trim() + " screenshot";
-      caption.textContent = nextCaption;
-      requestAnimationFrame(() => image.classList.remove("switching"));
-    };
-    if (reduce) {
-      swap();
-    } else {
-      image.classList.add("switching");
-      window.setTimeout(swap, 160);
-    }
+  const announce = (message) => {
+    if (!status) return;
+    status.textContent = "";
+    window.setTimeout(() => {
+      status.textContent = message;
+    }, 40);
   };
 
-  tabs.forEach((tab) => {
-    preload(tab.dataset.image);
-    tab.addEventListener("click", () => select(tab));
-  });
+  const flashCopied = (button, label) => {
+    const labelEl = button.querySelector(".copy-label");
+    if (!labelEl) return;
+    window.clearTimeout(announcers.get(button));
+    button.dataset.state = "copied";
+    labelEl.textContent = "Copied";
+    const timer = window.setTimeout(() => {
+      delete button.dataset.state;
+      labelEl.textContent = "Copy";
+    }, 1900);
+    announcers.set(button, timer);
+    announce(label + " copied to clipboard");
+  };
 
   document.querySelectorAll("[data-copy]").forEach((button) => {
     button.addEventListener("click", async () => {
-      const text = button.dataset.copy || "";
+      const text = button.getAttribute("data-copy") || "";
+      const label = button.getAttribute("aria-label") || "Command";
       try {
         await navigator.clipboard.writeText(text);
       } catch {
-        const helper = document.createElement("textarea");
-        helper.value = text;
-        helper.style.position = "fixed";
-        helper.style.opacity = "0";
-        document.body.appendChild(helper);
-        helper.select();
-        document.execCommand("copy");
-        helper.remove();
+        try {
+          legacyCopy(text);
+        } catch {
+          announce("Copy failed");
+          return;
+        }
       }
-      const original = button.textContent;
-      button.textContent = "Copied ✓";
-      window.setTimeout(() => {
-        button.textContent = original;
-      }, 1600);
+      flashCopied(button, label);
     });
   });
 
+  /* ---------- Panel tabs ---------- */
+  const panelTabs = Array.from(document.querySelectorAll(".panel-tab"));
+  const panelList = document.querySelector(".panel-tabs");
 
-  const installTabs = [...document.querySelectorAll(".install-tab")];
-  const installPre = document.getElementById("install-pre");
-  const installNote = document.getElementById("install-note");
-  const installCopy = document.querySelector("#install .copy-btn");
-  const installs = {
-    curl: {
-      pre: '<span class="prompt">$</span> curl -fsSL https://rbalage.github.io/macscope-blood/install.sh | sh<br><br><span class="prompt">$</span> macscope',
-      copy: "curl -fsSL https://rbalage.github.io/macscope-blood/install.sh | sh",
-      note: "Installs the Blood toolchain if it is missing, clones the repo, builds and puts <code>macscope</code> in <code>~/.local/bin</code>.",
-    },
-    download: {
-      pre: '<span class="prompt">$</span> curl -LO https://github.com/rbalage/macscope-blood/releases/latest/download/macscope<br><br><span class="prompt">$</span> chmod +x macscope &amp;&amp; ./macscope',
-      copy: "curl -LO https://github.com/rbalage/macscope-blood/releases/latest/download/macscope && chmod +x macscope && ./macscope",
-      note: 'Prebuilt Apple Silicon binary (2.2 MB) from the <a href="https://github.com/rbalage/macscope-blood/releases/latest" target="_blank" rel="noreferrer">latest release</a> — no toolchain needed.',
-    },
-    source: {
-      pre: '<span class="prompt">$</span> git clone https://github.com/rbalage/macscope-blood.git<br><span class="prompt">$</span> cd macscope-blood &amp;&amp; blood build --release -o macscope<br><br><span class="prompt">$</span> ./macscope',
-      copy: "git clone https://github.com/rbalage/macscope-blood.git && cd macscope-blood && blood build --release -o macscope && ./macscope",
-      note: "Needs the Blood toolchain — <code>curl -fsSL https://blood-lang.org/install.sh | sh</code>. Builds in about a second; <code>blood run</code> starts it without installing.",
-    },
+  const preloadPanel = (tab) => {
+    const panel = document.getElementById(tab.getAttribute("aria-controls"));
+    const img = panel && panel.querySelector("img");
+    if (img && img.loading !== "eager") img.loading = "eager";
   };
-  installTabs.forEach((tab) => {
-    tab.addEventListener("click", () => {
-      const item = installs[tab.dataset.install];
-      if (!item || !installPre) return;
-      installTabs.forEach((t) => {
-        t.classList.toggle("active", t === tab);
-        t.setAttribute("aria-selected", t === tab ? "true" : "false");
-      });
-      installPre.innerHTML = item.pre;
-      if (installNote) installNote.innerHTML = item.note;
-      if (installCopy) installCopy.dataset.copy = item.copy;
+
+  const fadeIn = (img) => {
+    if (reduceQuery.matches || !img || !img.animate) return;
+    const run = () => {
+      img.animate(
+        [{ opacity: 0.35 }, { opacity: 1 }],
+        { duration: 180, easing: EASE }
+      );
+    };
+    if (img.complete && img.naturalWidth > 0) run();
+    else img.addEventListener("load", run, { once: true });
+  };
+
+  const selectPanel = (tab) => {
+    if (tab.getAttribute("aria-selected") === "true") return;
+    panelTabs.forEach((item) => {
+      const on = item === tab;
+      item.setAttribute("aria-selected", on ? "true" : "false");
+      item.tabIndex = on ? 0 : -1;
+      const panel = document.getElementById(item.getAttribute("aria-controls"));
+      if (panel) panel.hidden = !on;
+    });
+    const panel = document.getElementById(tab.getAttribute("aria-controls"));
+    const img = panel && panel.querySelector("img");
+    if (img) {
+      img.loading = "eager";
+      fadeIn(img);
+    }
+    if (panelList && panelList.scrollWidth > panelList.clientWidth + 1) {
+      const left = tab.offsetLeft - 16;
+      if (typeof panelList.scrollTo === "function") {
+        panelList.scrollTo({ left, behavior: reduceQuery.matches ? "auto" : "smooth" });
+      } else {
+        panelList.scrollLeft = left;
+      }
+    }
+  };
+
+  panelTabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => selectPanel(tab));
+    tab.addEventListener("pointerenter", () => preloadPanel(tab));
+    tab.addEventListener("focus", () => preloadPanel(tab));
+    tab.addEventListener("keydown", (event) => {
+      let nextIndex = -1;
+      if (event.key === "ArrowRight") nextIndex = (index + 1) % panelTabs.length;
+      else if (event.key === "ArrowLeft") nextIndex = (index - 1 + panelTabs.length) % panelTabs.length;
+      else if (event.key === "Home") nextIndex = 0;
+      else if (event.key === "End") nextIndex = panelTabs.length - 1;
+      if (nextIndex < 0) return;
+      event.preventDefault();
+      const next = panelTabs[nextIndex];
+      next.focus();
+      selectPanel(next);
     });
   });
 
-  const reveal = [...document.querySelectorAll(".reveal")];
-  if (!reduce && "IntersectionObserver" in window) {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("in");
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.1, rootMargin: "0px 0px -48px" }
-    );
-    reveal.forEach((element) => observer.observe(element));
-  } else {
-    reveal.forEach((element) => element.classList.add("in"));
-  }
+  /* ---------- Theme preview ---------- */
+  const themeOptions = Array.from(document.querySelectorAll(".theme-option"));
+  const themeImage = document.getElementById("theme-image");
+  const themeName = document.getElementById("theme-name");
+  const themeNote = document.getElementById("theme-note");
+  const themeBase = "assets/themes/";
 
-  const nav = document.querySelector(".nav");
-  const onScroll = () => nav.classList.toggle("scrolled", window.scrollY > 12);
-  window.addEventListener("scroll", onScroll, { passive: true });
-  onScroll();
+  const preloadTheme = (name) => {
+    if (!name) return;
+    const img = new Image();
+    img.src = themeBase + name + ".webp";
+  };
 
-  const year = document.getElementById("year");
-  if (year) year.textContent = new Date().getFullYear();
-
-  if (!reduce) {
-    const art = document.querySelector(".hero-art");
-    const shot = document.querySelector(".hero-shot");
-    art?.addEventListener("pointermove", (event) => {
-      const rect = art.getBoundingClientRect();
-      const x = event.clientX / rect.width - 0.5;
-      const y = event.clientY / rect.height - 0.5;
-      shot.style.transform = `rotate(${x * 1.6}deg) translate3d(${x * 7}px, ${y * -5}px, 0)`;
+  const showTheme = (option, focus) => {
+    const name = option.dataset.theme;
+    if (!name) return;
+    themeOptions.forEach((item) => {
+      const on = item === option;
+      item.setAttribute("aria-checked", on ? "true" : "false");
+      item.tabIndex = on ? 0 : -1;
     });
-    art?.addEventListener("pointerleave", () => {
-      shot.style.transform = "";
+    if (focus) option.focus();
+    if (themeName) themeName.textContent = name;
+    if (themeNote) themeNote.textContent = option.dataset.note ? " — " + option.dataset.note : "";
+    if (!themeImage) return;
+    const next = themeBase + name + ".webp";
+    if (themeImage.getAttribute("src") === next) return;
+    const alt = "macscope dashboard in the " + name + " theme";
+    const animate = () => {
+      if (reduceQuery.matches || !themeImage.animate) return;
+      themeImage.animate(
+        [{ opacity: 0.35 }, { opacity: 1 }],
+        { duration: 180, easing: EASE }
+      );
+    };
+    themeImage.addEventListener("load", animate, { once: true });
+    themeImage.src = next;
+    themeImage.alt = alt;
+    if (themeImage.complete && themeImage.naturalWidth > 0) animate();
+  };
+
+  themeOptions.forEach((option, index) => {
+    option.addEventListener("click", () => showTheme(option, false));
+    option.addEventListener("pointerenter", () => preloadTheme(option.dataset.theme));
+    option.addEventListener("focus", () => preloadTheme(option.dataset.theme));
+    option.addEventListener("keydown", (event) => {
+      let nextIndex = -1;
+      if (event.key === "ArrowRight" || event.key === "ArrowDown") nextIndex = (index + 1) % themeOptions.length;
+      else if (event.key === "ArrowLeft" || event.key === "ArrowUp") nextIndex = (index - 1 + themeOptions.length) % themeOptions.length;
+      else if (event.key === "Home") nextIndex = 0;
+      else if (event.key === "End") nextIndex = themeOptions.length - 1;
+      if (nextIndex < 0) return;
+      event.preventDefault();
+      showTheme(themeOptions[nextIndex], true);
     });
-  }
+  });
 })();

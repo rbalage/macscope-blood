@@ -2,321 +2,655 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>macscope — the rootless macOS system monitor</title>
-  <meta name="description" content="A beautiful btop-style system monitor for macOS. Rootless CPU, GPU and ANE power, sensors, Docker, ports and logs — one fast Blood binary. No sudo. No password.">
-  <meta name="theme-color" content="#07080b">
-  <meta property="og:title" content="macscope — the rootless macOS system monitor">
-  <meta property="og:description" content="macmon-style bar charts with macOS depth. Rootless power, sensors, Docker, ports and logs in one fast Blood binary.">
+  <meta name="description" content="macscope is a btop-style macOS system monitor for the terminal: CPU, GPU and ANE power, per-core load, thermals, fans, Docker, ports, logs and files in nine panels. 2.2 MB Blood binary. No sudo.">
+  <link rel="canonical" href="https://rbalage.github.io/macscope-blood/">
+  <meta name="theme-color" content="#0b0808">
+  <meta name="color-scheme" content="dark">
   <meta property="og:type" content="website">
+  <meta property="og:site_name" content="macscope">
+  <meta property="og:title" content="macscope — the rootless macOS system monitor">
+  <meta property="og:description" content="Every core. Every watt. No sudo. Nine panels of macOS depth in one 2.2 MB Blood binary.">
   <meta property="og:url" content="https://rbalage.github.io/macscope-blood/">
   <meta property="og:image" content="https://rbalage.github.io/macscope-blood/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="macscope — Every core. Every watt. No sudo. 2.2 MB binary, ~5 MB RSS, 21 themes.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="macscope — the rootless macOS system monitor">
-  <meta name="twitter:description" content="Soft macmon-style bar charts, rootless power and nine panels in one fast Blood binary.">
+  <meta name="twitter:description" content="Every core. Every watt. No sudo. Nine panels of macOS depth in one 2.2 MB Blood binary.">
   <meta name="twitter:image" content="https://rbalage.github.io/macscope-blood/assets/og.png">
+  <meta name="twitter:image:alt" content="macscope — Every core. Every watt. No sudo. 2.2 MB binary, ~5 MB RSS, 21 themes.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="preload" as="image" href="assets/dashboard.png">
+  <link rel="preload" href="fonts/azeret-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/panels/dashboard.webp" as="image" type="image/webp" fetchpriority="high">
   <link rel="stylesheet" href="style.css">
   <script defer src="app.js"></script>
 </head>
 <body>
-<div class="noise" aria-hidden="true"></div>
+  <a class="skip-link" href="#main">Skip to content</a>
 
-<header class="nav" id="top">
-  <div class="nav-inner">
-    <a class="brand" href="#top" aria-label="macscope home">
-      <img class="brand-logo" src="assets/logo.svg" alt="" width="24" height="24">
-      <span>macscope</span>
-    </a>
-    <nav class="nav-links" aria-label="Main">
-      <a href="#screens">Screenshots</a>
-      <a href="#features">Features</a>
-      <a href="#rootless">Rootless</a>
-      <a href="#themes">Themes</a>
-      <a href="#blood">Blood</a>
-      <a href="#install">Install</a>
-    </nav>
-    <div class="nav-actions">
-      <a class="gh-link" href="https://github.com/rbalage/macscope-blood" target="_blank" rel="noreferrer">
-        <svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
-        GitHub
+  <header class="site-header" id="top">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="macscope — home">
+        <svg class="drop-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <path class="drop-body" d="M16 2.2C16 2.2 6.4 14 6.4 20.1a9.6 9.6 0 0 0 19.2 0C25.6 14 16 2.2 16 2.2Z"/>
+          <path class="drop-pulse" d="M9 20.4h3.1l1.5-3.7 2.3 7.2 2-5.3 1.2 1.8h3.6"/>
+        </svg>
+        <span class="brand-name">macscope</span>
       </a>
-      <a class="btn btn-tiny" href="#install">Install</a>
-    </div>
-  </div>
-</header>
 
-<main>
-  <section class="hero">
-    <div class="hero-copy reveal">
-      <div class="eyebrow"><span class="pulse"></span> ROOTLESS · BLOOD · MACOS</div>
-      <h1>Every beat.<br><span class="gradient-text">Every watt.</span></h1>
-      <p class="lede">A btop-style system monitor with macOS depth, written in Blood. CPU, GPU and ANE power, thermal sensors, Docker, ports and logs — one 2.2 MB binary that never asks for a password.</p>
-      <div class="hero-actions">
-        <a class="btn btn-primary" href="#install">
-          Install macscope
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 1a.75.75 0 0 1 .75.75v8.19l2.72-2.72a.75.75 0 1 1 1.06 1.06l-4 4a.75.75 0 0 1-1.06 0l-4-4a.75.75 0 0 1 1.06-1.06l2.72 2.72V1.75A.75.75 0 0 1 8 1ZM2 13.25a.75.75 0 0 1 .75.75v.25c0 .14.11.25.25.25h10c.14 0 .25-.11.25-.25V14a.75.75 0 0 1 1.5 0v.25A1.75 1.75 0 0 1 12.75 16h-9.5A1.75 1.75 0 0 1 1.5 14.25V14a.75.75 0 0 1 .5-.75Z"/></svg>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="#panels">Panels</a>
+        <a href="#rootless">Rootless</a>
+        <a href="#themes">Themes</a>
+        <a href="#performance">Performance</a>
+        <a href="#blood">Blood</a>
+        <a href="#install">Install</a>
+      </nav>
+
+      <div class="header-actions">
+        <a class="gh-link" href="https://github.com/rbalage/macscope-blood" aria-label="macscope on GitHub">
+          <svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+          <span>GitHub</span>
         </a>
-        <a class="btn btn-ghost" href="https://github.com/rbalage/macscope" target="_blank" rel="noreferrer">View source</a>
-      </div>
-      <ul class="ticks">
-        <li><span>✓</span> No sudo</li>
-        <li><span>✓</span> No password</li>
-        <li><span>✓</span> MIT licensed</li>
-      </ul>
-    </div>
-
-    <div class="hero-art reveal">
-      <div class="hero-glow" aria-hidden="true"></div>
-      <img class="hero-shot" src="assets/dashboard.png" alt="macscope dashboard with CPU, memory, network, disk and GPU charts" width="2400" height="1596">
-      <div class="float-chip chip-live"><span class="chip-dot"></span> rootless power</div>
-    </div>
-  </section>
-
-  <section class="stats-strip reveal" aria-label="Highlights">
-    <div><strong>2.2 MB</strong><span>single binary</span></div>
-    <div><strong>~5 MB</strong><span>memory footprint</span></div>
-    <div><strong>9</strong><span>live panels</span></div>
-    <div><strong>0</strong><span>passwords asked</span></div>
-  </section>
-
-  <section class="section" id="screens">
-    <div class="section-head reveal">
-      <p class="kicker">Screenshots</p>
-      <h2>Every panel. One window.</h2>
-      <p class="section-sub">A real macscope session, rendered from the terminal. Everything updates in place, without a single prompt.</p>
-    </div>
-
-    <div class="screen-tabs reveal" role="tablist" aria-label="Screenshots">
-      <button class="screen-tab active" data-image="assets/dashboard.png" data-caption="Dashboard — KPI cards, history bars, per-core load and rootless power." role="tab" aria-selected="true">Dashboard</button>
-      <button class="screen-tab" data-image="assets/processes.png" data-caption="Processes — sort, filter, inspect and kill without leaving the keyboard." role="tab" aria-selected="false">Processes</button>
-      <button class="screen-tab" data-image="assets/sensors.png" data-caption="Sensors — battery, rootless power, grouped PMU temperatures and fans." role="tab" aria-selected="false">Sensors</button>
-      <button class="screen-tab" data-image="assets/gpu.png" data-caption="GPU / ANE — utilization, VRAM, power and full-width histories." role="tab" aria-selected="false">GPU / ANE</button>
-    </div>
-
-    <figure class="screen-stage reveal">
-      <div class="screen-aura" aria-hidden="true"></div>
-      <img id="screen-image" src="assets/dashboard.png" alt="macscope dashboard screenshot">
-      <figcaption id="screen-caption">Dashboard — KPI cards, history bars, per-core load and rootless power.</figcaption>
-    </figure>
-  </section>
-
-  <section class="section" id="features">
-    <div class="section-head reveal">
-      <p class="kicker">Features</p>
-      <h2>Built in Blood.<br>Paced like btop.</h2>
-      <p class="section-sub">Small, fast and keyboard-first. One native binary, no Electron, no helpers, no background daemon.</p>
-    </div>
-
-    <div class="bento">
-      <article class="card card-wide card-blue reveal">
-        <div class="card-copy">
-          <p class="card-kicker">Charts</p>
-          <h3>History bars that actually scroll</h3>
-          <p>Solid block bars with a fixed time axis, 0–100% scale and no noisy grid. Old samples move left one column at a time — exactly like macmon.</p>
-        </div>
-        <img src="assets/crop-chart.png" alt="macscope CPU chart close-up" loading="lazy">
-      </article>
-
-      <article class="card card-purple reveal">
-        <p class="card-kicker">Power</p>
-        <h3>Rootless by design</h3>
-        <p>CPU, GPU and ANE watts, frequencies, fans and temperatures — read in userspace via macmon. No <code>sudo</code>, no password, no helper.</p>
-        <div class="metric-row">
-          <div><strong>4.3 W</strong><span>CPU</span></div>
-          <div><strong>7.8 W</strong><span>chip</span></div>
-          <div><strong>0</strong><span>prompts</span></div>
-        </div>
-      </article>
-
-      <article class="card reveal">
-        <p class="card-kicker">Processes</p>
-        <h3>Own your processes</h3>
-        <p>Sort by CPU or memory, filter instantly, inspect the full command line, then send SIGTERM or SIGKILL with a single confirmation.</p>
-        <ul class="mini-list">
-          <li><span>⌘</span> CPU bars with live gradient</li>
-          <li><span>⌘</span> PID, user, RSS, state</li>
-          <li><span>⌘</span> keyboard-first filtering</li>
-        </ul>
-      </article>
-
-      <article class="card card-wide card-teal reveal">
-        <p class="card-kicker">All-in-one</p>
-        <h3>Nine panels. One binary.</h3>
-        <div class="panel-grid">
-          <span><i>01</i> Dashboard</span>
-          <span><i>02</i> Processes</span>
-          <span><i>03</i> GPU / ANE</span>
-          <span><i>04</i> Sensors</span>
-          <span><i>05</i> Docker</span>
-          <span><i>06</i> Services</span>
-          <span><i>07</i> Ports</span>
-          <span><i>08</i> Logs</span>
-          <span><i>09</i> Files</span>
-        </div>
-        <p class="panel-foot">Switch with <kbd>1</kbd>–<kbd>9</kbd> or <kbd>Tab</kbd>. Everything shares one design system.</p>
-      </article>
-
-      <article class="card card-orange reveal">
-        <p class="card-kicker">Sensors</p>
-        <h3>Thermals without the drama</h3>
-        <p>PMU die sensors, average CPU/GPU temps, fan RPM and battery state — visible at a glance, never behind a permission dialog.</p>
-        <div class="sensor-line"><span>CPU avg</span><b>54.6 °C</b></div>
-        <div class="sensor-line"><span>GPU avg</span><b>52.1 °C</b></div>
-        <div class="sensor-line"><span>Fans</span><b>2308 / 2509 RPM</b></div>
-      </article>
-
-      <article class="card reveal">
-        <p class="card-kicker">Themes</p>
-        <h3>Twenty-one moods, zero config</h3>
-        <p>Sonoma, Sequoia, Graphite, Midnight, and three Blood palettes — <b>blood</b>, <b>blood-moon</b> and <b>blood-ink</b>. Press <kbd>T</kbd> for the live picker; <kbd>B</kbd> changes the chart surface.</p>
-        <div class="swatches" aria-hidden="true">
-          <i style="--s:#0a84ff"></i><i style="--s:#5eead4"></i><i style="--s:#bf5af2"></i><i style="--s:#ff9f0a"></i><i style="--s:#d1d1d6"></i><i style="--s:#f7768e"></i>
-        </div>
-      </article>
-    </div>
-  </section>
-
-  <section class="section split" id="rootless">
-    <div class="split-copy reveal">
-      <p class="kicker">No sudo</p>
-      <h2>Power metrics.<br>Without the power trip.</h2>
-      <p class="section-sub">macOS does not hand out CPU and GPU wattage to just anyone. Most monitors ask for root, install a helper, or spawn <code>sudo powermetrics</code>. macscope does none of that.</p>
-      <p>It uses <a href="https://github.com/vladkens/macmon" target="_blank" rel="noreferrer">macmon</a>, a MIT-licensed Rust library that reads IOReport, SMC and IOHID counters in userspace. The same data source as mactop and macmon — just inside your monitor.</p>
-      <ul class="ticks">
-        <li><span>✓</span> CPU / GPU / ANE watts</li>
-        <li><span>✓</span> P/E and GPU frequencies</li>
-        <li><span>✓</span> Fans, temperatures, chip totals</li>
-      </ul>
-    </div>
-
-    <div class="compare reveal">
-      <img class="rootless-shot" src="assets/crop-power.png" alt="macscope rootless power panel" loading="lazy">
-      <div class="compare-card compare-old">
-        <span class="compare-label">The usual way</span>
-        <code>sudo powermetrics</code>
-        <span class="compare-meta">password · root helper · extra process</span>
-      </div>
-      <div class="compare-divider"><span>vs</span></div>
-      <div class="compare-card compare-new">
-        <span class="compare-label">macscope</span>
-        <code>macmon · IOReport · SMC · IOHID</code>
-        <span class="compare-meta">userspace · no prompt · no helper</span>
-        <span class="check-badge">✓ rootless</span>
-      </div>
-      <p class="compare-note">Apple Silicon required for power and fan metrics. On Intel Macs the rest of macscope still works.</p>
-    </div>
-  </section>
-
-  <section class="section" id="blood">
-    <div class="section-head reveal">
-      <p class="kicker">Blood port</p>
-      <h2>Same monitor.<br>Rewritten in Blood.</h2>
-      <p class="section-sub">The whole app — nine tabs, every collector, the full keymap — rebuilt in <a href="https://blood-lang.org" target="_blank" rel="noreferrer">Blood</a> on its <code>pkg/tui</code>, <code>pkg/terminal</code> and <code>pkg/ui</code> libraries. Smaller binary, a quarter of the memory, less idle CPU and a one-second build.</p>
-    </div>
-
-    <div class="blood-wrap reveal">
-      <table class="blood-table">
-        <thead>
-          <tr><th></th><th>Rust + ratatui</th><th>Blood port</th><th>Δ</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>Binary</td><td>3.4 MB</td><td class="win">2.2 MB</td><td class="delta">−35%</td></tr>
-          <tr><td>Memory (RSS)</td><td>19 MB</td><td class="win">~5 MB</td><td class="delta">−74%</td></tr>
-          <tr><td>Idle CPU</td><td>~4.2%</td><td class="win">~1% (0.8–1.3%)</td><td class="delta">−76%</td></tr>
-          <tr><td>Release build</td><td>cargo build --release</td><td class="win">1.4 s</td><td class="delta">—</td></tr>
-          <tr><td>Source</td><td>9,290 lines Rust</td><td class="win">6,966 lines Blood</td><td class="delta">−25%</td></tr>
-          <tr><td>Tests</td><td>cargo test</td><td class="win">63 blood tests</td><td class="delta">—</td></tr>
-          <tr><td>Palettes</td><td>18</td><td class="win">21 (3 Blood themes)</td><td class="delta">+17%</td></tr>
-          <tr><td>Motion</td><td>—</td><td class="win">shimmer, live-dot beat, critical pulse</td><td class="delta">new</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="blood-note reveal">Measured on a Mac Studio M4 Max with ~700 processes running. The Blood port starts in the <b>blood</b> theme, asks once on first launch — <em>I like it raw</em> (Blood effects on) or <em>Cook it more</em> (effects off, the leanest path) — and adds the <b>blood</b>, <b>blood-moon</b> and <b>blood-ink</b> palettes. Effects: wordmark shimmer, breathing live dot and a pulse on critical values, toggled with <kbd>E</kbd>.</p>
-  </section>
-
-  <section class="section" id="themes">
-    <div class="section-head reveal">
-      <p class="kicker">Themes</p>
-      <h2>Find your light.</h2>
-      <p class="section-sub">Five of the twenty-one built-in palettes, including the three Blood themes. Press <kbd>T</kbd> in the app for the live picker; everything is 24-bit color and carefully contrasted for long sessions.</p>
-    </div>
-    <div class="theme-grid reveal">
-      <figure class="theme-card"><img src="assets/theme-sequoia.png" alt="macscope Sequoia theme" loading="lazy"><figcaption><span class="theme-dot" style="--s:#5eead4"></span> Sequoia</figcaption></figure>
-      <figure class="theme-card"><img src="assets/theme-graphite.png" alt="macscope Graphite theme" loading="lazy"><figcaption><span class="theme-dot" style="--s:#d1d1d6"></span> Graphite</figcaption></figure>
-      <figure class="theme-card"><img src="assets/theme-midnight.png" alt="macscope Midnight theme" loading="lazy"><figcaption><span class="theme-dot" style="--s:#58a6ff"></span> Midnight</figcaption></figure>
-      <figure class="theme-card"><img src="assets/theme-tokyo-night.png" alt="macscope Tokyo Night theme" loading="lazy"><figcaption><span class="theme-dot" style="--s:#7aa2f7"></span> Tokyo Night</figcaption></figure>
-      <figure class="theme-card"><img src="assets/theme-blood.png" alt="macscope Blood theme" loading="lazy"><figcaption><span class="theme-dot" style="--s:#ff4057"></span> Blood</figcaption></figure>
-    </div>
-    <div class="theme-swatches reveal" aria-label="All eighteen palettes">
-      <span class="theme-swatch" style="--s:#0a84ff">Sonoma</span>
-      <span class="theme-swatch" style="--s:#5eead4">Sequoia</span>
-      <span class="theme-swatch" style="--s:#d1d1d6">Graphite</span>
-      <span class="theme-swatch" style="--s:#58a6ff">Midnight</span>
-      <span class="theme-swatch" style="--s:#7aa2f7">Tokyo Night</span>
-      <span class="theme-swatch" style="--s:#89b4fa">Catppuccin</span>
-      <span class="theme-swatch" style="--s:#83a598">Gruvbox</span>
-      <span class="theme-swatch" style="--s:#88c0d0">Nord</span>
-      <span class="theme-swatch" style="--s:#bd93f9">Dracula</span>
-      <span class="theme-swatch" style="--s:#c4a7e7">Rose Pine</span>
-      <span class="theme-swatch" style="--s:#7e9cd8">Kanagawa</span>
-      <span class="theme-swatch" style="--s:#a7c080">Everforest</span>
-      <span class="theme-swatch" style="--s:#61afef">One Dark</span>
-      <span class="theme-swatch" style="--s:#268bd2">Solarized Dark</span>
-      <span class="theme-swatch" style="--s:#0a84ff">AMOLED</span>
-      <span class="theme-swatch" style="--s:#c77dff">AMOLED Violet</span>
-      <span class="theme-swatch" style="--s:#ff9f0a">AMOLED Ember</span>
-      <span class="theme-swatch" style="--s:#ffffff">Mono</span>
-      <span class="theme-swatch" style="--s:#ff4057">Blood</span>
-      <span class="theme-swatch" style="--s:#ff6b4a">Blood Moon</span>
-      <span class="theme-swatch" style="--s:#ff1739">Blood Ink</span>
-    </div>
-  </section>
-
-  <section class="section install" id="install">
-    <div class="install-card reveal">
-      <div class="install-copy">
-        <p class="kicker">Install</p>
-        <h2>Three ways in.<br>One binary.</h2>
-        <p class="section-sub">Requires macOS. Apple Silicon for power metrics; everything else runs on Intel too. No daemon, no telemetry, no password prompts.</p>
-        <div class="install-actions">
-          <a class="btn btn-primary" href="https://github.com/rbalage/macscope-blood" target="_blank" rel="noreferrer">Star on GitHub</a>
-          <a class="btn btn-ghost" href="https://github.com/rbalage/macscope-blood#readme" target="_blank" rel="noreferrer">Read the docs</a>
-        </div>
-        <p class="tiny">MIT licensed · 2.2 MB single binary · <span id="install-count">v0.4.0</span></p>
-      </div>
-      <div class="install-side">
-        <div class="install-tabs" role="tablist" aria-label="Install methods">
-          <button class="install-tab active" data-install="curl" role="tab" aria-selected="true">One-liner</button>
-          <button class="install-tab" data-install="download" role="tab" aria-selected="false">Download binary</button>
-          <button class="install-tab" data-install="source" role="tab" aria-selected="false">From source</button>
-        </div>
-        <div class="install-term">
-          <div class="install-term-bar"><span></span><span></span><span></span><em>zsh</em></div>
-          <pre id="install-pre"><span class="prompt">$</span> curl -fsSL https://rbalage.github.io/macscope-blood/install.sh | sh<br><br><span class="prompt">$</span> macscope</pre>
-          <button class="copy-btn" data-copy="curl -fsSL https://rbalage.github.io/macscope-blood/install.sh | sh">Copy</button>
-        </div>
-        <p class="install-fallback" id="install-note">Installs the Blood toolchain if it is missing, clones the repo, builds and puts <code>macscope</code> in <code>~/.local/bin</code>.</p>
+        <a class="btn btn-solid btn-small" href="#install">Install</a>
       </div>
     </div>
-  </section>
-</main>
+  </header>
 
-<footer>
-  <div class="footer-inner">
-    <a class="brand" href="#top"><img class="brand-logo" src="assets/logo.svg" alt="" width="24" height="24"><span>macscope</span></a>
-    <p>Made with Blood and its terminal toolkit. Rootless power by <a href="https://github.com/vladkens/macmon" target="_blank" rel="noreferrer">macmon</a>. MIT licensed.</p>
-    <div class="footer-links">
-      <a href="https://github.com/rbalage/macscope-blood" target="_blank" rel="noreferrer">GitHub</a>
-      <a href="https://github.com/rbalage/macscope-blood/issues" target="_blank" rel="noreferrer">Issues</a>
-      <a href="https://github.com/rbalage/macscope-blood#readme" target="_blank" rel="noreferrer">Docs</a>
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="container">
+        <div class="hero-top">
+          <h1 id="hero-title">Every core.<br>Every watt.<br><span class="hero-accent">No sudo.</span></h1>
+          <p class="hero-lede">A btop-style macOS system monitor with real depth: CPU, GPU and ANE power, per-core load, memory pressure, thermals, fans, Docker, services, ports, logs and files. Nine panels, one 2.2 MB binary, written in Blood.</p>
+        </div>
+
+        <div class="hero-install">
+          <p class="eyebrow-line"><span class="dot" aria-hidden="true"></span>Install in one line</p>
+          <div class="cmd-box">
+            <pre class="cmd" role="region" tabindex="0" aria-label="Install command"><span class="prompt" aria-hidden="true">$</span> <code>curl -fsSL https://rbalage.github.io/macscope-blood/install.sh | sh</code></pre>
+            <button class="copy-btn" type="button" data-copy="curl -fsSL https://rbalage.github.io/macscope-blood/install.sh | sh" aria-label="Copy install command">
+              <svg class="icon icon-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.4" d="M5.5 5.5V3.2c0-.4.3-.7.7-.7h6.6c.4 0 .7.3.7.7v6.6c0 .4-.3.7-.7.7h-2.3"/><rect x="2.5" y="5.5" width="8" height="8" rx=".7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+              <svg class="icon icon-check" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3.5 8.4l2.8 2.8 6.2-6.4"/></svg>
+              <span class="copy-label">Copy</span>
+            </button>
+          </div>
+          <p class="hero-install-note">Installs the Blood toolchain if missing, clones and builds the repo, and puts <code>macscope</code> in <code>~/.local/bin</code>.</p>
+        </div>
+
+        <dl class="evidence" aria-label="macscope at a glance">
+          <div><dt>single binary</dt><dd>2.2 MB</dd></div>
+          <div><dt>memory (RSS)</dt><dd>~5 MB</dd></div>
+          <div><dt>sudo, password or helper</dt><dd>none</dd></div>
+          <div><dt>license</dt><dd>MIT</dd></div>
+        </dl>
+        <p class="evidence-note">9 panels, 21 themes, 63 blood tests, 1.4 s release build.</p>
+
+        <figure class="hero-figure">
+          <div class="capture-frame">
+            <img src="assets/panels/dashboard.webp" width="2400" height="1596" alt="macscope dashboard in the blood theme: CPU, memory, power, network, disk and GPU cards above the top-process table." fetchpriority="high" decoding="async">
+          </div>
+          <figcaption>
+            <span>Dashboard — blood theme</span>
+            <span>Real capture · 120 × 38 cells</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="panels" aria-labelledby="panels-title">
+      <div class="container">
+        <header class="section-head">
+          <p class="section-tag"><span class="dot" aria-hidden="true"></span>Panels<span class="tag-line" aria-hidden="true"></span><span class="tag-meta">1–9</span></p>
+          <h2 id="panels-title">Nine panels. One window.</h2>
+          <p class="section-intro">Every panel shares the same header, keycaps and chart language. Switch with <kbd>1</kbd>–<kbd>9</kbd> or <kbd>Tab</kbd>; press <kbd>?</kbd> for the full cheat sheet. Every capture below is the running app at 120 × 38 cells.</p>
+        </header>
+
+        <div class="panel-tabs" role="tablist" aria-label="macscope panels">
+          <button class="panel-tab" id="tab-dashboard" type="button" role="tab" aria-selected="true" aria-controls="panel-dashboard" tabindex="0"><span class="tab-num" aria-hidden="true">1</span>Dashboard</button>
+          <button class="panel-tab" id="tab-processes" type="button" role="tab" aria-selected="false" aria-controls="panel-processes" tabindex="-1"><span class="tab-num" aria-hidden="true">2</span>Processes</button>
+          <button class="panel-tab" id="tab-gpu" type="button" role="tab" aria-selected="false" aria-controls="panel-gpu" tabindex="-1"><span class="tab-num" aria-hidden="true">3</span>GPU / ANE</button>
+          <button class="panel-tab" id="tab-sensors" type="button" role="tab" aria-selected="false" aria-controls="panel-sensors" tabindex="-1"><span class="tab-num" aria-hidden="true">4</span>Sensors</button>
+          <button class="panel-tab" id="tab-docker" type="button" role="tab" aria-selected="false" aria-controls="panel-docker" tabindex="-1"><span class="tab-num" aria-hidden="true">5</span>Docker</button>
+          <button class="panel-tab" id="tab-services" type="button" role="tab" aria-selected="false" aria-controls="panel-services" tabindex="-1"><span class="tab-num" aria-hidden="true">6</span>Services</button>
+          <button class="panel-tab" id="tab-ports" type="button" role="tab" aria-selected="false" aria-controls="panel-ports" tabindex="-1"><span class="tab-num" aria-hidden="true">7</span>Ports</button>
+          <button class="panel-tab" id="tab-logs" type="button" role="tab" aria-selected="false" aria-controls="panel-logs" tabindex="-1"><span class="tab-num" aria-hidden="true">8</span>Logs</button>
+          <button class="panel-tab" id="tab-files" type="button" role="tab" aria-selected="false" aria-controls="panel-files" tabindex="-1"><span class="tab-num" aria-hidden="true">9</span>Files</button>
+        </div>
+
+        <div class="panel-stage">
+          <div class="panel-panel" id="panel-dashboard" role="tabpanel" aria-labelledby="tab-dashboard" tabindex="0">
+            <div class="panel-shot"><img src="assets/panels/dashboard.webp" width="2400" height="1596" loading="lazy" decoding="async" alt="macscope Dashboard panel in the blood theme: CPU, memory, power, network, disk and GPU cards above the top-process table."></div>
+            <div class="panel-meta">
+              <div>
+                <h3>Dashboard</h3>
+                <p>KPI cards, CPU and per-core load, memory with pressure and top consumers, network, disk I/O, GPU and top processes.</p>
+              </div>
+              <div class="panel-side">
+                <ul class="keys" aria-label="Keys for Dashboard">
+                  <li><kbd>p</kbd> pause</li><li><kbd>R</kbd> refresh</li><li><kbd>-</kbd> / <kbd>+</kbd> interval</li>
+                </ul>
+                <p class="capture-note">Real capture · blood theme</p>
+                <a class="capture-link" href="assets/panels/dashboard.webp" target="_blank" rel="noopener">Full-size capture<span class="sr-only">: Dashboard</span></a>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-panel" id="panel-processes" role="tabpanel" aria-labelledby="tab-processes" tabindex="0" hidden>
+            <div class="panel-shot"><img src="assets/panels/processes.webp" width="2400" height="1596" loading="lazy" decoding="async" alt="macscope Processes panel in the blood theme: process table with PID, CPU bar, MEM%, RSS, state and full command."></div>
+            <div class="panel-meta">
+              <div>
+                <h3>Processes</h3>
+                <p>PID, user, CPU bar, MEM%, RSS, state and command. Sort, filter, inspect and send SIGTERM or SIGKILL without leaving the keyboard.</p>
+              </div>
+              <div class="panel-side">
+                <ul class="keys" aria-label="Keys for Processes">
+                  <li><kbd>s</kbd> sort</li><li><kbd>o</kbd> order</li><li><kbd>/</kbd> filter</li><li><kbd>Enter</kbd> details</li><li><kbd>K</kbd> kill</li>
+                </ul>
+                <p class="capture-note">Real capture · blood theme</p>
+                <a class="capture-link" href="assets/panels/processes.webp" target="_blank" rel="noopener">Full-size capture<span class="sr-only">: Processes</span></a>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-panel" id="panel-gpu" role="tabpanel" aria-labelledby="tab-gpu" tabindex="0" hidden>
+            <div class="panel-shot"><img src="assets/panels/gpu.webp" width="2400" height="1596" loading="lazy" decoding="async" alt="macscope GPU and ANE panel in the blood theme: device utilization, VRAM, Metal driver, GPU power and frequency, with utilization and power history charts."></div>
+            <div class="panel-meta">
+              <div>
+                <h3>GPU / ANE</h3>
+                <p>Device, renderer and tiler utilization, VRAM, power, frequency, the Metal driver, and full-height utilization and power histories.</p>
+              </div>
+              <div class="panel-side">
+                <p class="capture-note">Real capture · blood theme</p>
+                <a class="capture-link" href="assets/panels/gpu.webp" target="_blank" rel="noopener">Full-size capture<span class="sr-only">: GPU / ANE</span></a>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-panel" id="panel-sensors" role="tabpanel" aria-labelledby="tab-sensors" tabindex="0" hidden>
+            <div class="panel-shot"><img src="assets/panels/sensors.webp" width="2400" height="1596" loading="lazy" decoding="async" alt="macscope Sensors panel in the blood theme: battery, rootless power with CPU, GPU and ANE watts, fans and grouped CPU and GPU temperature averages."></div>
+            <div class="panel-meta">
+              <div>
+                <h3>Sensors</h3>
+                <p>Battery, PMU temperatures, fans, thermal and rootless power, grouped by CPU / GPU / SoC.</p>
+              </div>
+              <div class="panel-side">
+                <p class="capture-note">Real capture · blood theme</p>
+                <a class="capture-link" href="assets/panels/sensors.webp" target="_blank" rel="noopener">Full-size capture<span class="sr-only">: Sensors</span></a>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-panel" id="panel-docker" role="tabpanel" aria-labelledby="tab-docker" tabindex="0" hidden>
+            <div class="panel-shot"><img src="assets/panels/docker.webp" width="2400" height="1596" loading="lazy" decoding="async" alt="macscope Docker panel in the blood theme showing the daemon offline state with commands to start Colima or Docker Desktop."></div>
+            <div class="panel-meta">
+              <div>
+                <h3>Docker</h3>
+                <p>Containers, state, stats, start, stop, restart and delete. When no daemon is running, the panel says so, tells you how to start one and retries every 8 seconds.</p>
+              </div>
+              <div class="panel-side">
+                <ul class="keys" aria-label="Keys for Docker">
+                  <li><kbd>Enter</kbd> details</li><li><kbd>s</kbd> start</li><li><kbd>t</kbd> stop</li><li><kbd>r</kbd> restart</li><li><kbd>d</kbd> delete</li>
+                </ul>
+                <p class="capture-note">Real capture · daemon offline</p>
+                <a class="capture-link" href="assets/panels/docker.webp" target="_blank" rel="noopener">Full-size capture<span class="sr-only">: Docker</span></a>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-panel" id="panel-services" role="tabpanel" aria-labelledby="tab-services" tabindex="0" hidden>
+            <div class="panel-shot"><img src="assets/panels/services.webp" width="2400" height="1596" loading="lazy" decoding="async" alt="macscope Services panel in the blood theme: Homebrew services and a launchd list with PID, status and label."></div>
+            <div class="panel-meta">
+              <div>
+                <h3>Services</h3>
+                <p><code>brew services</code> and <code>launchctl</code>, with filtering and Apple-service hiding.</p>
+              </div>
+              <div class="panel-side">
+                <ul class="keys" aria-label="Keys for Services">
+                  <li><kbd>Enter</kbd> info</li><li><kbd>/</kbd> filter</li><li><kbd>a</kbd> Apple services</li>
+                </ul>
+                <p class="capture-note">Real capture · blood theme</p>
+                <a class="capture-link" href="assets/panels/services.webp" target="_blank" rel="noopener">Full-size capture<span class="sr-only">: Services</span></a>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-panel" id="panel-ports" role="tabpanel" aria-labelledby="tab-ports" tabindex="0" hidden>
+            <div class="panel-shot"><img src="assets/panels/ports.webp" width="2400" height="1596" loading="lazy" decoding="async" alt="macscope Ports panel in the blood theme: listening TCP and UDP sockets with port, bind address, process, PID, user and state."></div>
+            <div class="panel-meta">
+              <div>
+                <h3>Ports</h3>
+                <p>Listening TCP and UDP sockets, process mapping and kill.</p>
+              </div>
+              <div class="panel-side">
+                <ul class="keys" aria-label="Keys for Ports">
+                  <li><kbd>/</kbd> filter</li><li><kbd>t</kbd> proto</li><li><kbd>K</kbd> kill</li>
+                </ul>
+                <p class="capture-note">Real capture · blood theme</p>
+                <a class="capture-link" href="assets/panels/ports.webp" target="_blank" rel="noopener">Full-size capture<span class="sr-only">: Ports</span></a>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-panel" id="panel-logs" role="tabpanel" aria-labelledby="tab-logs" tabindex="0" hidden>
+            <div class="panel-shot"><img src="assets/panels/logs.webp" width="2400" height="1596" loading="lazy" decoding="async" alt="macscope Logs panel in the blood theme: live macOS log stream with timestamps, process names and styled error lines."></div>
+            <div class="panel-meta">
+              <div>
+                <h3>Logs</h3>
+                <p>Live <code>log stream</code> with level, predicate, pause and styled macOS log lines.</p>
+              </div>
+              <div class="panel-side">
+                <ul class="keys" aria-label="Keys for Logs">
+                  <li><kbd>space</kbd> pause</li><li><kbd>l</kbd> level</li><li><kbd>f</kbd> predicate</li><li><kbd>c</kbd> clear</li>
+                </ul>
+                <p class="capture-note">Real capture · blood theme</p>
+                <a class="capture-link" href="assets/panels/logs.webp" target="_blank" rel="noopener">Full-size capture<span class="sr-only">: Logs</span></a>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-panel" id="panel-files" role="tabpanel" aria-labelledby="tab-files" tabindex="0" hidden>
+            <div class="panel-shot"><img src="assets/panels/files.webp" width="2400" height="1596" loading="lazy" decoding="async" alt="macscope Files panel in the blood theme: home directory sizes from 139 GiB down to small folders, with volume usage and free space."></div>
+            <div class="panel-meta">
+              <div>
+                <h3>Files</h3>
+                <p>Volume usage and the biggest directories, with a cancellable <code>du</code> scan.</p>
+              </div>
+              <div class="panel-side">
+                <ul class="keys" aria-label="Keys for Files">
+                  <li><kbd>Enter</kbd> open</li><li><kbd>⌫</kbd> up</li><li><kbd>d</kbd> path</li><li><kbd>r</kbd> rescan</li>
+                </ul>
+                <p class="capture-note">Real capture · blood theme</p>
+                <a class="capture-link" href="assets/panels/files.webp" target="_blank" rel="noopener">Full-size capture<span class="sr-only">: Files</span></a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="rootless" aria-labelledby="rootless-title">
+      <div class="container">
+        <header class="section-head">
+          <p class="section-tag"><span class="dot" aria-hidden="true"></span>Rootless<span class="tag-line" aria-hidden="true"></span><span class="tag-meta">macmon</span></p>
+          <h2 id="rootless-title">Watts without root.</h2>
+          <p class="section-intro">macOS does not hand out CPU and GPU wattage. macscope reads it in userspace through macmon — no password prompt, no root helper, no daemon.</p>
+        </header>
+
+        <div class="rootless-grid">
+          <div class="rootless-copy">
+            <p class="lead-in">The usual route is <code>sudo powermetrics</code> — a password prompt and a root helper. macscope runs a long-lived <code>macmon pipe</code> child instead. <a href="https://github.com/vladkens/macmon" target="_blank" rel="noreferrer">macmon</a> is an MIT-licensed Rust library that reads IOReport, SMC and IOHID counters in userspace, and the child keeps sampling while the UI renders.</p>
+
+            <p class="mini-label">Not needed</p>
+            <ul class="not-list" aria-label="Not required">
+              <li><span class="x" aria-hidden="true">×</span><span><span class="sr-only">No </span>sudo</span></li>
+              <li><span class="x" aria-hidden="true">×</span><span><span class="sr-only">No </span>password</span></li>
+              <li><span class="x" aria-hidden="true">×</span><span><span class="sr-only">No </span>root helper</span></li>
+              <li><span class="x" aria-hidden="true">×</span><span><span class="sr-only">No </span>daemon</span></li>
+            </ul>
+
+            <ul class="check-list">
+              <li>CPU package, GPU and ANE power</li>
+              <li>P/E and GPU frequencies</li>
+              <li>Fan RPM and average CPU / GPU temperatures</li>
+              <li>Chip and system power totals</li>
+            </ul>
+
+            <p class="fine">GPU utilization and VRAM still come from <code>ioreg</code>, battery state from <code>pmset</code>, and PMU sensors from IOKit — also without root. If the sampler is unavailable, for example on Intel, panels show <code>N/A</code> with the reason instead of asking for a password.</p>
+          </div>
+
+          <div class="signal-card" role="group" aria-label="Rootless power data path">
+            <div class="signal-head"><span>Rootless power path</span><span class="signal-head-meta">userspace</span></div>
+            <ol class="signal-flow">
+              <li class="signal-node signal-node--primary">
+                <span class="signal-kicker">long-lived child</span>
+                <strong>macmon pipe</strong>
+                <span>samples while the UI renders</span>
+              </li>
+              <li class="signal-link" aria-hidden="true"></li>
+              <li class="signal-node">
+                <span class="signal-kicker">counter sources</span>
+                <div class="signal-sources">
+                  <span>IOReport</span><span>SMC</span><span>IOHID</span>
+                </div>
+              </li>
+              <li class="signal-link" aria-hidden="true"></li>
+              <li class="signal-outputs">
+                <div><strong>CPU · GPU · ANE</strong><span>power (W)</span></div>
+                <div><strong>P · E · GPU</strong><span>frequencies (MHz)</span></div>
+                <div><strong>Fans · CPU · GPU</strong><span>RPM and temperature (°C)</span></div>
+                <div><strong>Chip · system</strong><span>power totals (W)</span></div>
+              </li>
+            </ol>
+            <div class="signal-extra">
+              <div><code>ioreg</code><span>GPU utilization and VRAM</span></div>
+              <div><code>pmset</code><span>battery state</span></div>
+              <div><code>IOKit</code><span>PMU temperature sensors</span></div>
+            </div>
+            <p class="signal-foot">No sudo. No password. No helper. No daemon. On Intel, panels show N/A with the reason.</p>
+          </div>
+        </div>
+
+        <figure class="power-strip">
+          <img src="assets/crop-power.webp" width="1240" height="210" loading="lazy" decoding="async" alt="macscope dashboard POWER and NET cards: 13.5 W total with CPU 6.9 W and GPU 0.8 W, marked rootless.">
+          <figcaption>Real dashboard cards: POWER from macmon and NET — blood theme.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="themes" aria-labelledby="themes-title">
+      <div class="container">
+        <header class="section-head">
+          <p class="section-tag"><span class="dot" aria-hidden="true"></span>Themes<span class="tag-line" aria-hidden="true"></span><span class="tag-meta">21 palettes</span></p>
+          <h2 id="themes-title"><span class="nowrap">Twenty-one</span> palettes. One default.</h2>
+          <p class="section-intro">macscope starts in <code>blood</code>. Press <kbd>T</kbd> for the live picker: <kbd>↑</kbd>/<kbd>↓</kbd> or <kbd>j</kbd>/<kbd>k</kbd> preview instantly, <kbd>Enter</kbd>/<kbd>Esc</kbd> keep the selection. <kbd>B</kbd> switches the chart surface independently — panel, terminal, subtle or dark. The default <code>panel</code> avoids a contrast hole in transparent terminals.</p>
+        </header>
+
+        <div class="themes-grid">
+          <figure class="theme-stage">
+            <div class="capture-frame">
+              <img id="theme-image" src="assets/themes/blood.webp" width="1200" height="798" loading="lazy" decoding="async" alt="macscope dashboard in the blood theme">
+            </div>
+            <figcaption class="theme-caption">
+              <span><strong id="theme-name">blood</strong><span id="theme-note"> — default theme</span></span>
+              <span>Real capture · 120 × 38 cells</span>
+            </figcaption>
+          </figure>
+
+          <div class="theme-picker">
+            <p class="picker-label" id="theme-picker-label">Preview a palette</p>
+            <div class="theme-list" role="radiogroup" aria-labelledby="theme-picker-label">
+              <button class="theme-option" type="button" role="radio" aria-checked="true" tabindex="0" data-theme="blood" data-note="default theme">blood</button>
+              <button class="theme-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-theme="blood-moon">blood-moon</button>
+              <button class="theme-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-theme="blood-ink">blood-ink</button>
+              <button class="theme-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-theme="sonoma">sonoma</button>
+              <button class="theme-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-theme="sequoia">sequoia</button>
+              <button class="theme-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-theme="graphite">graphite</button>
+              <button class="theme-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-theme="midnight">midnight</button>
+              <button class="theme-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-theme="tokyo-night">tokyo-night</button>
+              <button class="theme-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-theme="catppuccin">catppuccin</button>
+              <button class="theme-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-theme="gruvbox">gruvbox</button>
+              <button class="theme-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-theme="nord">nord</button>
+              <button class="theme-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-theme="dracula">dracula</button>
+              <button class="theme-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-theme="rose-pine">rose-pine</button>
+              <button class="theme-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-theme="kanagawa">kanagawa</button>
+              <button class="theme-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-theme="everforest">everforest</button>
+              <button class="theme-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-theme="one-dark">one-dark</button>
+              <button class="theme-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-theme="solarized-dark">solarized-dark</button>
+              <button class="theme-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-theme="amoled">amoled</button>
+              <button class="theme-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-theme="amoled-violet">amoled-violet</button>
+              <button class="theme-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-theme="amoled-ember">amoled-ember</button>
+              <button class="theme-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-theme="mono">mono</button>
+            </div>
+            <p class="picker-note">All 21 are real captures of the app. The Blood trio — <code>blood</code>, <code>blood-moon</code>, <code>blood-ink</code> — sits at the top.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="performance" aria-labelledby="performance-title">
+      <div class="container">
+        <div class="sheet">
+          <header class="section-head section-head--paper">
+            <p class="section-tag"><span class="dot" aria-hidden="true"></span>Performance<span class="tag-line" aria-hidden="true"></span><span class="tag-meta">Rust v0.3.1 → Blood port</span></p>
+            <h2 id="performance-title">Same monitor. Rewritten in Blood.</h2>
+            <p class="section-intro">The Rust + ratatui original is v0.3.1. The Blood port keeps every panel, theme, key binding and collector and comes out smaller, lighter and faster.</p>
+          </header>
+
+          <div class="perf-layout">
+            <div class="perf-bars">
+              <div class="bar-row">
+                <div class="bar-title"><h3>Binary</h3><span class="delta">−35%</span></div>
+                <div class="bar-line">
+                  <span class="bar-key">Rust v0.3.1</span>
+                  <span class="bar-track" aria-hidden="true"><span class="bar bar--rust" style="--w:100%"></span></span>
+                  <span class="bar-val">3.4 MB</span>
+                </div>
+                <div class="bar-line bar-line--blood">
+                  <span class="bar-key">Blood port</span>
+                  <span class="bar-track" aria-hidden="true"><span class="bar bar--blood" style="--w:64.7%"></span></span>
+                  <span class="bar-val">2.2 MB</span>
+                </div>
+              </div>
+
+              <div class="bar-row">
+                <div class="bar-title"><h3>Memory (RSS)</h3><span class="delta">−74%</span></div>
+                <div class="bar-line">
+                  <span class="bar-key">Rust v0.3.1</span>
+                  <span class="bar-track" aria-hidden="true"><span class="bar bar--rust" style="--w:100%"></span></span>
+                  <span class="bar-val">19 MB</span>
+                </div>
+                <div class="bar-line bar-line--blood">
+                  <span class="bar-key">Blood port</span>
+                  <span class="bar-track" aria-hidden="true"><span class="bar bar--blood" style="--w:26.3%"></span></span>
+                  <span class="bar-val">~5 MB</span>
+                </div>
+              </div>
+
+              <div class="bar-row">
+                <div class="bar-title"><h3>Idle CPU</h3><span class="delta">−76%</span></div>
+                <div class="bar-line">
+                  <span class="bar-key">Rust v0.3.1</span>
+                  <span class="bar-track" aria-hidden="true"><span class="bar bar--rust" style="--w:100%"></span></span>
+                  <span class="bar-val">~4.2%</span>
+                </div>
+                <div class="bar-line bar-line--blood">
+                  <span class="bar-key">Blood port</span>
+                  <span class="bar-track" aria-hidden="true"><span class="bar bar--blood" style="--w:23.8%"></span></span>
+                  <span class="bar-val">~1% (0.8–1.3%)</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="perf-specs">
+              <div class="build-callout">
+                <div><span class="build-value">1.4 s</span><span class="build-label">release build</span></div>
+                <p><code>blood build --release</code><br>Rust: <code>cargo build --release</code></p>
+              </div>
+
+              <dl class="spec-list">
+                <div class="spec">
+                  <dt>Source</dt>
+                  <dd>6,966 lines</dd>
+                  <dd class="spec-note">Blood, down from 9,290 lines of Rust (−25%)</dd>
+                </div>
+                <div class="spec">
+                  <dt>Tests</dt>
+                  <dd>63 cases</dd>
+                  <dd class="spec-note"><code>blood test</code>, including headless UI renders</dd>
+                </div>
+                <div class="spec">
+                  <dt>Palettes</dt>
+                  <dd>21</dd>
+                  <dd class="spec-note">Up from 18 in Rust (+17%), including 3 Blood themes</dd>
+                </div>
+                <div class="spec">
+                  <dt>Motion</dt>
+                  <dd>new</dd>
+                  <dd class="spec-note">Wordmark shimmer, live-dot beat, critical pulse — <kbd>E</kbd> toggles</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+
+          <p class="perf-foot"><span>Measured on a Mac Studio M4 Max with ~700 processes running.</span><span>Rust + ratatui v0.3.1 → Blood port</span></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="blood" aria-labelledby="blood-title">
+      <div class="container">
+        <header class="section-head">
+          <p class="section-tag"><span class="dot" aria-hidden="true"></span>Written in Blood<span class="tag-line" aria-hidden="true"></span><span class="tag-meta">Blood 0.0.25</span></p>
+          <h2 id="blood-title">Written in Blood, from the TUI up.</h2>
+          <p class="section-intro">Every panel, theme, key binding and collector of the Rust + ratatui original was rebuilt on Blood’s own <code>pkg/tui</code>, <code>pkg/terminal</code> and <code>pkg/ui</code> libraries — 6,966 lines of Blood against 9,290 lines of Rust.</p>
+        </header>
+
+        <div class="blood-grid">
+          <div class="blood-copy">
+            <p>The rewrite ships with 63 <code>blood test</code> cases covering formatting, config parsing, collector parsers (macmon JSON, lsof, pmset, ioreg, du), selection logic, and headless renders of every tab and theme on the <code>tui.TestApp</code> harness. It builds with the Blood 0.0.25 toolchain.</p>
+
+            <div class="first-run">
+              <p class="mini-label">First run</p>
+              <p>The splash asks once:</p>
+              <div class="choice"><span>“I like it raw”</span><span>Blood effects on</span></div>
+              <div class="choice"><span>“Cook it more”</span><span>effects off, the leanest path</span></div>
+              <p>Your answer is saved to <code>~/Library/Application Support/macscope/state.json</code>, and the app starts in the <code>blood</code> theme. From then on, <kbd>E</kbd> toggles the subtle motion: a slow wordmark shimmer, a breathing live dot and a pulse on critical values.</p>
+            </div>
+
+            <p class="fine">Config lives in <code>~/Library/Application Support/macscope/config.toml</code>; run <code>macscope --init-config</code> for an example. Outside the TUI, <code>macscope --snapshot</code> renders one 140×42 text frame and <code>macscope --dump | jq .</code> prints JSON diagnostics.</p>
+          </div>
+
+          <div class="blood-code">
+            <div class="code-card">
+              <div class="code-head"><span>package.blood</span><span>repo manifest · v0.4.2</span></div>
+              <pre class="code" role="region" tabindex="0" aria-label="macscope package.blood manifest"><code><span class="c">/// `macscope`: a rootless, btop-style TUI system monitor for macOS, written in Blood.</span>
+<span class="k">Package</span> {
+    <span class="k">name</span>: <span class="s">"macscope"</span>
+    <span class="k">version</span>: <span class="s">"0.4.2"</span>
+    <span class="k">entry</span>: <span class="s">"macscope.main"</span>
+    <span class="k">deps</span>: [
+        <span class="k">Dep</span> { <span class="k">name</span>: <span class="s">"terminal"</span>, <span class="k">source</span>: <span class="n">.Blood</span>, <span class="k">caps</span>: [<span class="n">.Env</span>], <span class="k">allow_ffi</span>: <span class="n">true</span> }
+        <span class="k">Dep</span> { <span class="k">name</span>: <span class="s">"tui"</span>, <span class="k">source</span>: <span class="n">.Blood</span>, <span class="k">caps</span>: [<span class="n">.Env</span>], <span class="k">allow_ffi</span>: <span class="n">true</span> }
+        <span class="k">Dep</span> { <span class="k">name</span>: <span class="s">"ui.tokens"</span>, <span class="k">source</span>: <span class="n">.Blood</span>, <span class="k">caps</span>: [] }
+    ]
+    <span class="k">ffi</span>: <span class="k">Ffi</span> {
+        <span class="k">symbols</span>: [<span class="s">"macscope_*"</span>, <span class="s">"proc_listallpids"</span>, <span class="s">"proc_pidinfo"</span>, <span class="s">"proc_pidfdinfo"</span>, <span class="s">"proc_pidpath"</span>, <span class="s">"sysctl"</span>, <span class="s">"mach_timebase_info"</span>]
+        <span class="k">macos</span>: <span class="k">Link</span> { <span class="k">c_sources</span>: [<span class="s">"src/mac/sys_shim.c"</span>] }
+    }
+}</code></pre>
+            </div>
+
+            <p class="mini-label pipeline-label">TUI pipeline</p>
+            <ol class="pipeline" aria-label="TUI data pipeline">
+              <li><span class="pipe-label">collect/*</span><span class="pipe-desc">macmon, ioreg, pmset, lsof, log stream, du</span></li>
+              <li><span class="pipe-label">app.blood</span><span class="pipe-desc">state, key map, selection</span></li>
+              <li><span class="pipe-label">ui_tabs.blood</span><span class="pipe-desc">nine painters</span></li>
+              <li><span class="pipe-label">pkg/tui</span><span class="pipe-desc">layout, input, diff encoder</span></li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--install" id="install" aria-labelledby="install-title">
+      <div class="container">
+        <header class="section-head">
+          <p class="section-tag"><span class="dot" aria-hidden="true"></span>Install<span class="tag-line" aria-hidden="true"></span><span class="tag-meta">Three ways in</span></p>
+          <h2 id="install-title">Three ways in. One binary.</h2>
+          <p class="section-intro">Requires macOS. Apple Silicon is required for power and fan metrics; everything else also runs on Intel Macs. No daemon, no password prompt.</p>
+        </header>
+
+        <div class="install-grid">
+          <div class="install-methods">
+            <div class="method">
+              <div class="method-head">
+                <div class="method-title"><h3>One-liner</h3><span class="method-tag">sh</span></div>
+                <button class="copy-btn" type="button" data-copy="curl -fsSL https://rbalage.github.io/macscope-blood/install.sh | sh&#10;macscope" aria-label="Copy one-liner install commands">
+                  <svg class="icon icon-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.4" d="M5.5 5.5V3.2c0-.4.3-.7.7-.7h6.6c.4 0 .7.3.7.7v6.6c0 .4-.3.7-.7.7h-2.3"/><rect x="2.5" y="5.5" width="8" height="8" rx=".7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+                  <svg class="icon icon-check" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3.5 8.4l2.8 2.8 6.2-6.4"/></svg>
+                  <span class="copy-label">Copy</span>
+                </button>
+              </div>
+              <pre class="terminal" role="region" tabindex="0" aria-label="One-liner install commands"><code><span class="prompt" aria-hidden="true">$</span> curl -fsSL https://rbalage.github.io/macscope-blood/install.sh | sh
+<span class="prompt" aria-hidden="true">$</span> macscope</code></pre>
+              <p class="method-note">Installs the Blood toolchain if it’s missing, clones or updates <code>~/.macscope</code>, builds, and puts <code>macscope</code> in <code>~/.local/bin</code>. The installer warns if another <code>macscope</code> comes first on your PATH.</p>
+            </div>
+
+            <div class="method">
+              <div class="method-head">
+                <div class="method-title"><h3>Prebuilt binary</h3><span class="method-tag">Apple Silicon</span></div>
+                <button class="copy-btn" type="button" data-copy="curl -LO https://github.com/rbalage/macscope-blood/releases/latest/download/macscope&#10;chmod +x macscope &amp;&amp; ./macscope" aria-label="Copy prebuilt binary download commands">
+                  <svg class="icon icon-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.4" d="M5.5 5.5V3.2c0-.4.3-.7.7-.7h6.6c.4 0 .7.3.7.7v6.6c0 .4-.3.7-.7.7h-2.3"/><rect x="2.5" y="5.5" width="8" height="8" rx=".7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+                  <svg class="icon icon-check" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3.5 8.4l2.8 2.8 6.2-6.4"/></svg>
+                  <span class="copy-label">Copy</span>
+                </button>
+              </div>
+              <pre class="terminal" role="region" tabindex="0" aria-label="Prebuilt binary download commands"><code><span class="prompt" aria-hidden="true">$</span> curl -LO https://github.com/rbalage/macscope-blood/releases/latest/download/macscope
+<span class="prompt" aria-hidden="true">$</span> chmod +x macscope &amp;&amp; ./macscope</code></pre>
+              <p class="method-note">A 2.2 MB prebuilt Apple Silicon binary from the <a href="https://github.com/rbalage/macscope-blood/releases/latest" target="_blank" rel="noreferrer">latest release</a>. No toolchain needed.</p>
+            </div>
+
+            <div class="method">
+              <div class="method-head">
+                <div class="method-title"><h3>From source</h3><span class="method-tag">Blood 0.0.25</span></div>
+                <button class="copy-btn" type="button" data-copy="git clone https://github.com/rbalage/macscope-blood.git&#10;cd macscope-blood&#10;blood build --release -o macscope&#10;./macscope" aria-label="Copy build-from-source commands">
+                  <svg class="icon icon-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.4" d="M5.5 5.5V3.2c0-.4.3-.7.7-.7h6.6c.4 0 .7.3.7.7v6.6c0 .4-.3.7-.7.7h-2.3"/><rect x="2.5" y="5.5" width="8" height="8" rx=".7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+                  <svg class="icon icon-check" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3.5 8.4l2.8 2.8 6.2-6.4"/></svg>
+                  <span class="copy-label">Copy</span>
+                </button>
+              </div>
+              <pre class="terminal" role="region" tabindex="0" aria-label="Build-from-source commands"><code><span class="prompt" aria-hidden="true">$</span> git clone https://github.com/rbalage/macscope-blood.git
+<span class="prompt" aria-hidden="true">$</span> cd macscope-blood
+<span class="prompt" aria-hidden="true">$</span> blood build --release -o macscope
+<span class="prompt" aria-hidden="true">$</span> ./macscope</code></pre>
+              <p class="method-note">Needs the Blood toolchain: <code>curl -fsSL https://blood-lang.org/install.sh | sh</code>. Builds in about 1.4 s; <code>blood run</code> starts it without installing.</p>
+            </div>
+          </div>
+
+          <aside class="install-aside" aria-label="Requirements and links">
+            <div class="aside-box">
+              <p class="mini-label">Requirements</p>
+              <ul class="req-list">
+                <li><strong>macOS.</strong> Apple Silicon is required for power and fan metrics; everything else also runs on Intel Macs.</li>
+                <li><strong>MIT licensed.</strong> Not affiliated with Apple.</li>
+              </ul>
+              <p class="aside-note">The first run creates no daemon and asks for no password. Press <kbd>?</kbd> for the keymap.</p>
+              <div class="aside-actions">
+                <a class="btn btn-solid" href="https://github.com/rbalage/macscope-blood/releases/latest" target="_blank" rel="noreferrer">Latest release</a>
+                <a class="btn btn-outline" href="https://github.com/rbalage/macscope-blood#readme" target="_blank" rel="noreferrer">Read the README</a>
+              </div>
+            </div>
+            <div class="key-hint">
+              <p class="mini-label">Inside the app</p>
+              <p><kbd>1</kbd>–<kbd>9</kbd> switch panels, <kbd>T</kbd> opens the theme picker, <kbd>B</kbd> changes the chart background, <kbd>E</kbd> toggles effects, <kbd>?</kbd> opens the full cheat sheet, <kbd>q</kbd> quits.</p>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="#top" aria-label="macscope — back to top">
+          <svg class="drop-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+            <path class="drop-body" d="M16 2.2C16 2.2 6.4 14 6.4 20.1a9.6 9.6 0 0 0 19.2 0C25.6 14 16 2.2 16 2.2Z"/>
+            <path class="drop-pulse" d="M9 20.4h3.1l1.5-3.7 2.3 7.2 2-5.3 1.2 1.8h3.6"/>
+          </svg>
+          <span class="brand-name">macscope</span>
+        </a>
+        <p>The rootless macOS system monitor. Written in <a href="https://blood-lang.org" target="_blank" rel="noreferrer">Blood</a>; rootless power by <a href="https://github.com/vladkens/macmon" target="_blank" rel="noreferrer">macmon</a>.</p>
+        <p class="footer-legal">MIT licensed. Not affiliated with Apple.</p>
+      </div>
+
+      <nav class="footer-nav" aria-label="Repository">
+        <p class="mini-label">Repository</p>
+        <a href="https://github.com/rbalage/macscope-blood" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="https://github.com/rbalage/macscope-blood/releases" target="_blank" rel="noreferrer">Releases</a>
+        <a href="https://github.com/rbalage/macscope-blood/issues" target="_blank" rel="noreferrer">Issues</a>
+        <a href="https://github.com/rbalage/macscope-blood#readme" target="_blank" rel="noreferrer">README</a>
+        <a href="https://github.com/rbalage/macscope-blood/blob/main/README.hu.md" target="_blank" rel="noreferrer">Magyar README</a>
+      </nav>
+
+      <nav class="footer-nav" aria-label="Credits">
+        <p class="mini-label">Built on</p>
+        <a href="https://blood-lang.org" target="_blank" rel="noreferrer">Blood 0.0.25</a>
+        <a href="https://github.com/vladkens/macmon" target="_blank" rel="noreferrer">macmon</a>
+        <a href="https://github.com/rbalage/macscope" target="_blank" rel="noreferrer">Original Rust app</a>
+      </nav>
     </div>
-  </div>
-  <div class="footer-bottom">
-    <span>© <span id="year">2026</span> macscope contributors</span>
-    <span>Built for people who live in the terminal.</span>
-  </div>
-</footer>
+
+    <div class="container footer-bottom">
+      <span>© 2026 macscope contributors</span>
+      <span>Every core. Every watt. No sudo.</span>
+    </div>
+    <div class="sr-only" role="status" aria-live="polite" id="copy-status"></div>
+  </footer>
 </body>
 </html>

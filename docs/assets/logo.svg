@@ -1,12 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="macscope">
   <defs>
-    <linearGradient id="drop" x1="0" y1="60" x2="0" y2="460" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ff6b7d"/>
-      <stop offset=".55" stop-color="#ff4057"/>
+    <linearGradient id="drop" x1="0" y1="58" x2="0" y2="458" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff8a9a"/>
+      <stop offset=".5" stop-color="#ff4057"/>
       <stop offset="1" stop-color="#c8192f"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="116" fill="#090909"/>
-  <path d="M256 70 C256 70 126 236 126 322 a130 130 0 0 0 260 0 C386 236 256 70 256 70 Z" fill="url(#drop)"/>
-  <path d="M164 330 H198 L216 286 L242 380 L264 300 L280 330 H348" fill="none" stroke="#090909" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect width="512" height="512" rx="112" fill="#0b0808"/>
+  <rect x="8" y="8" width="496" height="496" rx="106" fill="none" stroke="#f5efe9" stroke-opacity=".14" stroke-width="4"/>
+  <path d="M256 72C256 72 128 234 128 320a128 128 0 0 0 256 0C384 234 256 72 256 72Z" fill="url(#drop)"/>
+  <path d="M160 326h38l18-44 26 92 22-78 16 30h72" fill="none" stroke="#0b0808" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
