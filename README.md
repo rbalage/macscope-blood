@@ -1,3 +1,5 @@
+[![BloodPkg](https://bloodpkg.org/badge/rbalage/macscope-blood.svg)](https://bloodpkg.org/pkg/rbalage/macscope-blood/)
+
 <div align="center">
 
 <img src="docs/assets/dashboard.png" alt="macscope dashboard — blood theme" width="100%">
